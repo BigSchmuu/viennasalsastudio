@@ -25,6 +25,7 @@ import {
   CalendarRange,
   Tags,
   HeartHandshake,
+  Sparkles,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -69,6 +70,9 @@ const groups: NavGroup[] = [
       // Kundenbeziehungen, und der Weg führt von hier ins Kundenprofil.
       { href: "/admin/kuendigungen", label: "Kündigungen", icon: UserMinus },
       { href: "/admin/lehrer", label: "Lehrer", icon: UserCog },
+      // PROJ-108: Bei den Personen und nicht bei den Finanzen — die Liste
+      // führt Namen, und der Haken ist eine Notiz, keine Buchung.
+      { href: "/admin/showgruppe", label: "Showgruppe", icon: Sparkles },
     ],
   },
   {

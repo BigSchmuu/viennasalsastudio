@@ -218,3 +218,17 @@ export const invoiceSettingsSchema = z.object({
     .max(1000, "Die Gebühr erscheint unrealistisch hoch"),
 });
 export type InvoiceSettingsInput = z.infer<typeof invoiceSettingsSchema>;
+
+// PROJ-108: Ein Mitglied der Showgruppe ist ein Name, nichts weiter. Die
+// Obergrenze von 80 Zeichen entspricht der Prüfung in der Datenbank — beide
+// Stellen müssen dasselbe sagen, sonst meldet das Formular „in Ordnung" und
+// die Datenbank weist ab.
+export const showGroupDancerSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, "Name ist erforderlich")
+    .max(80, "Der Name darf höchstens 80 Zeichen haben"),
+  note: z.string().trim().max(300, "Die Notiz darf höchstens 300 Zeichen haben").optional().or(z.literal("")),
+});
+export type ShowGroupDancerInput = z.infer<typeof showGroupDancerSchema>;

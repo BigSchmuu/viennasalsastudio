@@ -2195,6 +2195,60 @@ export type Database = {
           },
         ]
       }
+      show_group_dancers: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          joined_on: string | null
+          left_on: string | null
+          name: string
+          note: string | null
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          joined_on?: string | null
+          left_on?: string | null
+          name: string
+          note?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          joined_on?: string | null
+          left_on?: string | null
+          name?: string
+          note?: string | null
+        }
+        Relationships: []
+      }
+      show_group_payments: {
+        Row: {
+          cycle_id: string
+          dancer_id: string
+          id: string
+          marked_at: string
+          marked_by: string | null
+        }
+        Insert: {
+          cycle_id: string
+          dancer_id: string
+          id?: string
+          marked_at?: string
+          marked_by?: string | null
+        }
+        Update: {
+          cycle_id?: string
+          dancer_id?: string
+          id?: string
+          marked_at?: string
+          marked_by?: string | null
+        }
+        Relationships: []
+      }
       studio_holidays: {
         Row: {
           created_at: string
