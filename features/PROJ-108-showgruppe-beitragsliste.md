@@ -1,6 +1,6 @@
 # PROJ-108: Showgruppe — Namen eintragen, Beitrag abhaken
 
-## Status: In Review
+## Status: Deployed
 **Created:** 2026-12-03
 **Last Updated:** 2026-12-03
 
@@ -241,12 +241,32 @@ oder schreibt sie. Die Tabellen stehen also leer und unbenutzt da, bis die
 Seite ausgeliefert wird — ein Admin kann in diesem Fenster nichts falsch
 machen, weil es den Menüpunkt in der Produktion noch nicht gibt.
 
+### Ausgeliefert
+
+**Stand:** `b28f7b5` — **Deploy:** `dpl_DiyEKiAiKimLH3X1vBUg1HRVphbQ`,
+2026-12-03 21:13 (Wien). Aliasse `app.viennasalsastudio.at`,
+`viennasalsastudio.vercel.app` und
+`viennasalsastudio-vienna-salsa-studio.vercel.app` zeigen darauf.
+
+Nachgeprüft gegen die Produktion: `/`, `/kurse`, `/login`, `/en`, `/faq`
+antworten mit 200; `/admin/showgruppe` und `/admin/zyklen` leiten unangemeldet
+mit 307 nach `/login?redirect=/admin`. Die neue Adresse ist also da **und**
+verschlossen.
+
+Wie bei PROJ-46 aus einem **frischen Klon des Commits** mit `vercel --prod`
+ausgeliefert, nicht aus dem Arbeitsverzeichnis: Die Git-Anbindung bei Vercel
+löst weiterhin keinen Deploy aus, und ein CLI-Deploy lädt das Verzeichnis hoch,
+nicht den Commit. `.env.local` wurde vor dem Upload aus dem Klon entfernt —
+läge sie dabei, könnte Next.js beim Bauen die Vercel-Variablen damit
+überschreiben.
+
+Folge wie bei PROJ-46: Der Alias `viennasalsastudio-git-main-…` zeigt weiter
+auf einen älteren Deploy, er gehört zu Git-Deploys.
+
 ### Noch nicht geschehen
 
-- Der Code ist **nicht ausgeliefert**: committet, aber nicht gepusht, und die
-  Git-Anbindung bei Vercel löst derzeit keinen Deploy aus (siehe PROJ-46,
-  Abschnitt „Ausgeliefert“). Ausliefern geht vorläufig nur über einen frischen
-  Klon des Commits mit `vercel --prod`.
+- Der Commit liegt **nur lokal**, er ist nicht gepusht. Der ausgelieferte Stand
+  existiert damit nur auf dem Rechner des Betreibers und bei Vercel.
 - Niemand hat die Seite im Betrieb benutzt. Die Testdatenbank hat derzeit
   **keinen einzigen Zahlungszyklus**; die Suite legt sich daher einen an und
   räumt ihn wieder weg. In der Produktion gibt es den Zyklus ab 30.11.2026,

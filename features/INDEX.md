@@ -183,7 +183,7 @@
 
 | PROJ-107 | Ein gemeinsamer Zahlungszyklus für alle, eingetragen statt gerechnet | In Progress | [PROJ-107](../features/PROJ-107-gemeinsame-zyklen.md) | 2026-11-19 |
 
-| PROJ-108 | Showgruppe — Namen eintragen, Beitrag abhaken | In Review | [PROJ-108](../features/PROJ-108-showgruppe-beitragsliste.md) | 2026-12-03 |
+| PROJ-108 | Showgruppe — Namen eintragen, Beitrag abhaken | Deployed | [PROJ-108](../features/PROJ-108-showgruppe-beitragsliste.md) | 2026-12-03 |
 
 <!-- Add features above this line -->
 
