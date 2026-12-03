@@ -59,6 +59,23 @@ async function legeRechnungAn(
   return data;
 }
 
+/**
+ * Die Summe der Storno-Guthaben dieses Kunden.
+ *
+ * Als Summe und nicht als Zeilenzahl: Mehrere Prüfungen hintereinander legen
+ * Guthaben an, und ein Vergleich gegen eine feste Zahl wäre von der
+ * Reihenfolge abhängig. Verglichen wird deshalb immer vorher/nachher.
+ */
+async function guthabenSumme(): Promise<number> {
+  const { data, error } = await svc
+    .from("customer_credits")
+    .select("amount")
+    .eq("customer_id", kundeId)
+    .eq("origin", "storno");
+  if (error) throw new Error(`Guthaben lesen: ${error.message}`);
+  return (data ?? []).reduce((summe, zeile) => summe + Number(zeile.amount), 0);
+}
+
 /** Räumt alles weg, was in diesem Lauf entstanden ist — auch die Belege. */
 async function aufraeumen() {
   // Belege zuerst: sie verweisen per Fremdschlüssel auf die Rechnungen.
@@ -507,6 +524,128 @@ test.describe("PROJ-46: Rechnungen stornieren und gutschreiben", () => {
     expect(error!.message).toContain("not authorized");
 
     await alsLehrkraft.auth.signOut();
+  });
+
+
+  test("Nachtrag: das Kästchen „schon erstattet\u201c verhindert das Guthaben", async ({ page }) => {
+    // Der Fall aus dem Betrieb (2026-12-03): Ein Kunde bekam den Kursbetrag
+    // aus Kulanz überwiesen. Ohne dieses Kästchen legte der Storno zusätzlich
+    // ein Guthaben an — der Kunde hätte den Betrag zweimal bekommen, einmal
+    // auf das Konto und einmal als Rabatt auf den nächsten Einzug.
+    const rechnung = await legeRechnungAn(`${KENNUNG}-M`, 44);
+    const vorher = await guthabenSumme();
+
+    await login(page, ADMIN);
+    await oeffneHeutigeRechnungen(page);
+    const zeile = page.getByRole("row").filter({ hasText: rechnung.invoice_number });
+    await zeile.getByRole("button", { name: "Stornieren" }).click();
+    await page.getByLabel("Grund").fill("Aus Kulanz am 01.12. überwiesen");
+
+    // Vor dem Ankreuzen sagt der Dialog das Übliche zu.
+    await expect(page.getByText("als Guthaben gutgeschrieben")).toBeVisible();
+    await page.getByLabel(/schon erstattet/).check();
+    // Und danach das Gegenteil — sonst wäre das Kästchen eine stille Änderung
+    // an einer Geldzusage.
+    await expect(page.getByText("Es entsteht kein Guthaben")).toBeVisible();
+
+    await page.getByRole("button", { name: "Stornieren", exact: true }).last().click();
+    // Den genauen Hinweis prüfen, nicht „kein Guthaben": Die Beschriftung des
+    // Kästchens enthält dieselben Worte, und zwei Treffer sind ein Fehlschlag.
+    await expect(page.getByText("Rechnung storniert, kein Guthaben")).toBeVisible({
+      timeout: 30_000,
+    });
+
+    // Der Beleg ist da, mit negativem Betrag und mit dem Vermerk.
+    const { data: beleg, error: belegFehler } = await svc
+      .from("invoices")
+      .select("gross_amount, document_type, refunded_externally, reason")
+      .eq("cancels_invoice_id", rechnung.id)
+      .single();
+    if (belegFehler) throw new Error(`Beleg lesen: ${belegFehler.message}`);
+    expect(Number(beleg.gross_amount)).toBe(-44);
+    expect(beleg.document_type).toBe("cancellation");
+    expect(
+      beleg.refunded_externally,
+      "Ohne diesen Vermerk wäre ein Storno ohne Guthaben nicht vom Fehler zu unterscheiden"
+    ).toBe(true);
+
+    // Und kein Cent Guthaben.
+    expect(
+      await guthabenSumme(),
+      "Das Geld ist schon beim Kunden — ein Guthaben wäre die zweite Rückzahlung"
+    ).toBe(vorher);
+  });
+
+  test("Nachtrag: ohne das Kästchen entsteht das Guthaben weiter", async ({ page }) => {
+    // Die Gegenprobe. Der häufigere Fall bleibt, dass das Geld im Studio ist
+    // und als Guthaben zurückgeht — das darf das Kästchen nicht verschieben.
+    const rechnung = await legeRechnungAn(`${KENNUNG}-N`, 17);
+    const vorher = await guthabenSumme();
+
+    await login(page, ADMIN);
+    await oeffneHeutigeRechnungen(page);
+    const zeile = page.getByRole("row").filter({ hasText: rechnung.invoice_number });
+    await zeile.getByRole("button", { name: "Stornieren" }).click();
+    await page.getByLabel("Grund").fill("Kurs doppelt abgerechnet");
+    await page.getByRole("button", { name: "Stornieren", exact: true }).last().click();
+    await expect(page.getByText("Rechnung storniert")).toBeVisible({ timeout: 30_000 });
+
+    expect(await guthabenSumme(), "Guthaben über 17 € fehlt").toBe(vorher + 17);
+    const { data: beleg } = await svc
+      .from("invoices")
+      .select("refunded_externally")
+      .eq("cancels_invoice_id", rechnung.id)
+      .single();
+    expect(beleg!.refunded_externally).toBe(false);
+  });
+
+  test("Nachtrag: ein Aufruf ohne den neuen Parameter legt weiter ein Guthaben an", async () => {
+    // Die Überladungsfalle: Mit `create or replace` und einem Parameter mehr
+    // stünden zwei Funktionen gleichen Namens da, und PostgREST könnte bei
+    // vier Argumenten nicht mehr wählen ("could not choose the best candidate
+    // function"). Genau dieser Fehler ist in PROJ-15 schon einmal entstanden.
+    // Deshalb prüft das hier den Aufruf **ohne** den neuen Parameter.
+    const rechnung = await legeRechnungAn(`${KENNUNG}-O`, 23);
+    const vorher = await guthabenSumme();
+
+    const alsAdmin = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+      { auth: { persistSession: false, autoRefreshToken: false } }
+    );
+    await alsAdmin.auth.signInWithPassword(ADMIN);
+
+    const ergebnis = await alsAdmin.rpc("create_invoice_document", {
+      p_invoice_id: rechnung.id,
+      p_document_type: "cancellation",
+      p_amount: 0,
+      p_reason: "Aufruf in alter Form",
+    });
+    expect(
+      ergebnis.error,
+      "Vier Argumente müssen weiter genügen — sonst steht eine zweite Funktion im Weg"
+    ).toBeNull();
+
+    // Und die Vorbelegung ist die bisherige Zusage, nicht die neue Ausnahme.
+    expect(await guthabenSumme()).toBe(vorher + 23);
+  });
+
+  test("Nachtrag: eine Rechnung selbst kann den Vermerk nicht tragen", async () => {
+    // Der Vermerk gehört an den aufhebenden Beleg. Stünde er an einer
+    // Rechnung, behauptete sie eine Erstattung, die es nie gab — und das in
+    // einer Buchhaltung, die Jahre später noch gelesen wird.
+    const { error } = await svc.from("invoices").insert({
+      invoice_number: `${KENNUNG}-P`,
+      invoice_date: HEUTE,
+      customer_id: kundeId,
+      description: "Rechnung mit unzulässigem Vermerk",
+      gross_amount: 10,
+      vat_rate: 20,
+      refunded_externally: true,
+    });
+    expect(error?.message ?? "", "Die Datenbank muss das abweisen").toContain(
+      "invoices_refund_only_on_documents"
+    );
   });
 
   test("AC Gutschrift: die Summe mehrerer Gutschriften kann die Rechnung auch am Server nicht übersteigen", async () => {

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { betragAusEingabe, pruefeGutschrift } from "@/lib/invoices";
 import {
@@ -21,6 +22,61 @@ function euro(betrag: number): string {
 }
 
 export type BelegErgebnis = { error: string } | { success: true };
+
+/**
+ * Das Kästchen „schon erstattet" — in beiden Dialogen dasselbe (PROJ-46,
+ * Nachtrag 2026-12-03).
+ *
+ * Der Anlass kam aus dem Betrieb: Ein Kunde bekam den Kursbetrag aus Kulanz
+ * überwiesen. Für die Buchhaltung ist das ein Storno — nur legte jeder Storno
+ * zusätzlich ein Guthaben an, und das wird mit der nächsten Abbuchung
+ * verrechnet. Der Kunde hätte den Betrag zweimal bekommen.
+ *
+ * Der Ausgleich war vorher ein zweiter Schritt in der Kundenakte, von Hand.
+ * Ein Schritt, den niemand sieht und jeder vergisst.
+ *
+ * Bewusst **nicht** vorangekreuzt: Der häufigere Fall bleibt, dass das Geld
+ * im Studio ist und als Guthaben zurückgeht. Ein vorbelegtes Kästchen würde
+ * genau dann stillschweigend das Guthaben verhindern, auf das der Kunde nach
+ * den AGB Anspruch hat.
+ */
+function ErstattetKaestchen({
+  id,
+  erstattet,
+  setErstattet,
+  betrag,
+  laeuft,
+}: {
+  id: string;
+  erstattet: boolean;
+  setErstattet: (wert: boolean) => void;
+  betrag: number;
+  laeuft: boolean;
+}) {
+  return (
+    <div className="space-y-2">
+      <div className="flex items-start gap-2">
+        <Checkbox
+          id={id}
+          checked={erstattet}
+          onCheckedChange={(wert) => setErstattet(wert === true)}
+          disabled={laeuft}
+        />
+        {/* Nicht mit „Betrag" beginnen: Der Gutschrift-Dialog hat ein Feld
+            dieses Namens, und zwei Elemente mit demselben Bezeichner sind
+            doppeldeutig — für Hilfsmittel wie für Prüfungen. */}
+        <Label htmlFor={id} className="text-sm font-normal leading-snug">
+          Dem Kunden schon erstattet — kein Guthaben anlegen
+        </Label>
+      </div>
+      <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
+        {erstattet
+          ? `Es entsteht kein Guthaben. Der Beleg vermerkt, dass du ${euro(betrag)} bereits erstattet hast — per Überweisung oder in Bar.`
+          : `${euro(betrag)} werden dem Kunden als Guthaben gutgeschrieben und mit der nächsten Abbuchung verrechnet.`}
+      </p>
+    </div>
+  );
+}
 
 /**
  * Eine Rechnung vollständig aufheben.
@@ -42,9 +98,10 @@ export function StornoDialog({
   rechnungsnummer: string;
   /** Der noch offene Betrag — nach einer Teilgutschrift weniger als die Rechnung. */
   betrag: number;
-  onBestaetigen: (grund: string) => Promise<BelegErgebnis>;
+  onBestaetigen: (grund: string, bereitsErstattet: boolean) => Promise<BelegErgebnis>;
 }) {
   const [grund, setGrund] = useState("");
+  const [erstattet, setErstattet] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
   const [laeuft, setLaeuft] = useState(false);
 
@@ -54,12 +111,13 @@ export function StornoDialog({
     setFehler(null);
     setLaeuft(true);
     try {
-      const ergebnis = await onBestaetigen(grund.trim());
+      const ergebnis = await onBestaetigen(grund.trim(), erstattet);
       if ("error" in ergebnis) {
         setFehler(ergebnis.error);
         return;
       }
       setGrund("");
+      setErstattet(false);
       onOffenChange(false);
     } finally {
       setLaeuft(false);
@@ -98,10 +156,13 @@ export function StornoDialog({
           </p>
         </div>
 
-        <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
-          {euro(betrag)} werden dem Kunden als Guthaben gutgeschrieben und mit der nächsten
-          Abbuchung verrechnet.
-        </p>
+        <ErstattetKaestchen
+          id="storno-erstattet"
+          erstattet={erstattet}
+          setErstattet={setErstattet}
+          betrag={betrag}
+          laeuft={laeuft}
+        />
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOffenChange(false)} disabled={laeuft}>
@@ -135,10 +196,15 @@ export function GutschriftDialog({
   onOffenChange: (offen: boolean) => void;
   rechnungsnummer: string;
   restbetrag: number;
-  onBestaetigen: (betrag: number, grund: string) => Promise<BelegErgebnis>;
+  onBestaetigen: (
+    betrag: number,
+    grund: string,
+    bereitsErstattet: boolean
+  ) => Promise<BelegErgebnis>;
 }) {
   const [eingabe, setEingabe] = useState("");
   const [grund, setGrund] = useState("");
+  const [erstattet, setErstattet] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
   const [laeuft, setLaeuft] = useState(false);
 
@@ -151,13 +217,14 @@ export function GutschriftDialog({
     setFehler(null);
     setLaeuft(true);
     try {
-      const ergebnis = await onBestaetigen(betrag, grund.trim());
+      const ergebnis = await onBestaetigen(betrag, grund.trim(), erstattet);
       if ("error" in ergebnis) {
         setFehler(ergebnis.error);
         return;
       }
       setEingabe("");
       setGrund("");
+      setErstattet(false);
       onOffenChange(false);
     } finally {
       setLaeuft(false);
@@ -207,6 +274,14 @@ export function GutschriftDialog({
             rows={3}
           />
         </div>
+
+        <ErstattetKaestchen
+          id="gutschrift-erstattet"
+          erstattet={erstattet}
+          setErstattet={setErstattet}
+          betrag={betrag}
+          laeuft={laeuft}
+        />
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOffenChange(false)} disabled={laeuft}>

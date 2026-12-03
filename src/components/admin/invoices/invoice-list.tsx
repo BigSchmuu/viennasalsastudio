@@ -290,10 +290,12 @@ export function InvoiceList({
         onOffenChange={(offen) => !offen && setBeleg(null)}
         rechnungsnummer={beleg?.zeile.invoiceNumber ?? ""}
         betrag={beleg ? restbetrag(beleg.zeile) : 0}
-        onBestaetigen={async (grund) => {
-          const ergebnis = await storniereRechnung(beleg!.zeile.id, grund);
+        onBestaetigen={async (grund, bereitsErstattet) => {
+          const ergebnis = await storniereRechnung(beleg!.zeile.id, grund, bereitsErstattet);
           if ("success" in ergebnis) {
-            toast.success("Rechnung storniert");
+            toast.success(
+              bereitsErstattet ? "Rechnung storniert, kein Guthaben" : "Rechnung storniert"
+            );
             router.refresh();
           }
           return ergebnis;
@@ -305,10 +307,17 @@ export function InvoiceList({
         onOffenChange={(offen) => !offen && setBeleg(null)}
         rechnungsnummer={beleg?.zeile.invoiceNumber ?? ""}
         restbetrag={beleg ? restbetrag(beleg.zeile) : 0}
-        onBestaetigen={async (betrag, grund) => {
-          const ergebnis = await erstelleGutschrift(beleg!.zeile.id, betrag, grund);
+        onBestaetigen={async (betrag, grund, bereitsErstattet) => {
+          const ergebnis = await erstelleGutschrift(
+            beleg!.zeile.id,
+            betrag,
+            grund,
+            bereitsErstattet
+          );
           if ("success" in ergebnis) {
-            toast.success("Gutschrift erstellt");
+            toast.success(
+              bereitsErstattet ? "Gutschrift erstellt, kein Guthaben" : "Gutschrift erstellt"
+            );
             router.refresh();
           }
           return ergebnis;

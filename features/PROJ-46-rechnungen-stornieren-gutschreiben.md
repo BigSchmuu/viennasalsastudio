@@ -2,7 +2,7 @@
 
 ## Status: Deployed
 **Created:** 2026-09-06
-**Last Updated:** 2026-09-06
+**Last Updated:** 2026-12-03
 
 ## Dependencies
 - Requires: PROJ-10 (Rechnungsarchiv) — Rechnungen, Nummernkreis, Kundenansicht
@@ -105,6 +105,8 @@ nicht in der Nummer.
 - [ ] Angenommen ein Storno oder eine Gutschrift wurde erstellt, wenn der Vorgang abgeschlossen ist, dann ist der Betrag dem Guthabenkonto des Kunden gutgeschrieben
 - [ ] Angenommen ein Kunde hat Guthaben aus einem Storno, wenn er sein Dashboard oder Profil öffnet, dann sieht er den Betrag mit einer nachvollziehbaren Herkunft
 - [ ] Angenommen ein Kunde hat Guthaben, wenn der nächste Lastschriftlauf erzeugt wird, dann wird es wie jedes andere Guthaben verrechnet — Storno-Guthaben ist kein Sonderfall
+- [ ] Angenommen der Betrag wurde dem Kunden schon ausserhalb des Systems erstattet, wenn der Betreiber beim Storno oder bei der Gutschrift das Kästchen „schon erstattet" setzt, dann entsteht der Beleg ohne Guthaben und trägt den Vermerk (Nachtrag 2026-12-03)
+- [ ] Angenommen das Kästchen bleibt leer, wenn der Vorgang abgeschlossen ist, dann entsteht das Guthaben wie bisher — der Vermerk ist die Ausnahme, nicht die Regel (Nachtrag 2026-12-03)
 
 ### Kundensicht
 
@@ -196,6 +198,7 @@ nicht in der Nummer.
 | Die ursprüngliche Rechnung bleibt unverändert | Der Kern eines Stornos: nicht ändern, sondern durch einen zweiten Beleg aufheben. Alles andere wäre das Löschen, das wir vermeiden wollen. | 2026-09-06 |
 | Ein Grund ist Pflicht | Ein halbes Jahr später weiß niemand mehr, warum. Der Steuerberater fragt genau danach. | 2026-09-06 |
 | Kein Storno eines Stornos | Kein betrieblicher Anlass, und es öffnet eine Kette, die niemand mehr überblickt. | 2026-09-06 |
+| Das Kästchen „schon erstattet" ist nicht vorbelegt | Der Regelfall bleibt das Guthaben. Ein vorbelegtes Kästchen hätte bei jedem gewöhnlichen Storno das Guthaben verhindert — und das fällt erst auf, wenn der Kunde fragt, wo sein Geld bleibt. Der Haken soll eine bewusste Handlung sein. | 2026-12-03 |
 
 ### Technical Decisions
 
@@ -211,6 +214,9 @@ nicht in der Nummer.
 | Ein Storno folgt dem Schicksal der Rechnung, die es aufhebt | Wird eine zurueckgebuchte Rechnung storniert, gehoert der Beleg in den Ruecklastschrift-Block, nicht in die eingegangenen Einnahmen: dieses Geld war nie da, und der Beleg wuerde die Summe sonst ein zweites Mal senken. | 2026-09-06 |
 | Neue Export-Spalten hinten angehaengt statt vorne eingeschoben | Wer die Datei in eine Vorlage einliest, bekommt so zusaetzliche Spalten und keine verschobenen. | 2026-09-06 |
 | Keine neuen Pakete | Nummernvergabe, Belegdruck, Guthabenkonto, Export und Rechtepruefung sind vorhanden. | 2026-09-06 |
+| Der Vermerk steht in einer eigenen Spalte, nicht im Grundtext | Der Grund ist Freitext für den Steuerberater. Eine Spalte lässt sich auswerten und von der Datenbank prüfen; ein Satz im Grund wäre nur zu lesen und bei jeder anderen Formulierung übersehen. | 2026-12-03 |
+| Eine Rechnung selbst kann den Vermerk nicht tragen (CHECK) | Er gehört zum aufhebenden Beleg. An einer Rechnung wäre er sinnlos und würde die Frage aufwerfen, was er dort bedeutet. | 2026-12-03 |
+| Die vierstellige Signatur von `create_invoice_document` explizit entfernt, nicht nur ersetzt | `create or replace` mit einem zusätzlichen Parameter legt eine **zweite** Funktion an; PostgREST kann dann nicht wählen und jeder Aufruf scheitert mit „could not choose the best candidate function". Derselbe Fehler ist in PROJ-15 schon einmal passiert. | 2026-12-03 |
 
 ---
 
@@ -587,3 +593,80 @@ ausgeführten Anweisungen überein.
 ist dort strukturell nachgewiesen — Schema, Rechte, Trigger, ausgelieferter
 Stand —, aber noch nicht an echten Daten benutzt worden. Das geht erst, wenn
 der erste Lastschriftlauf Rechnungen erzeugt hat.
+
+---
+
+## Nachtrag 2026-12-03: Erstattet statt gutgeschrieben
+
+**Anlass.** Ein Kunde hat seinen Kursbeitrag aus Kulanz zurückbekommen — per
+Überweisung, ausserhalb des Systems. Für diesen Fall gab es im Rechnungssystem
+keinen Weg: jeder Storno und jede Gutschrift legte **zwingend** ein Guthaben an
+(siehe die Entscheidung „Beleg und Guthaben entstehen gemeinsam oder gar
+nicht"). Der Betreiber hätte damit zweimal erstattet — einmal auf das Bankkonto
+und ein zweites Mal als Guthaben, das der nächste Lastschriftlauf von selbst
+verrechnet. Aufgefallen wäre das erst an einer zu niedrigen Abbuchung.
+
+**Was sich ändert.** Beide Dialoge haben ein Kästchen „Dem Kunden schon
+erstattet — kein Guthaben anlegen". Bleibt es leer, passiert genau das, was
+vorher passierte. Ist es gesetzt, entsteht der Beleg ohne Guthabenzeile und
+trägt in der Datenbank den Vermerk `refunded_externally`. Der Satz unter dem
+Kästchen wechselt mit: entweder „… werden dem Kunden als Guthaben
+gutgeschrieben und mit der nächsten Abbuchung verrechnet" oder „Es entsteht kein
+Guthaben. Der Beleg vermerkt, dass du … bereits erstattet hast". Der
+Gutschrift-Dialog sagte zum Guthaben vorher überhaupt nichts — jetzt sagt er es.
+
+Die alte Entscheidung gilt weiter, nur genauer gefasst: Beleg und Guthaben
+entstehen gemeinsam oder gar nicht — es sei denn, das Geld ist auf einem
+anderen Weg beim Kunden angekommen, **und der Beleg sagt das**. Genau darin
+unterscheidet sich der neue Fall von dem Fehler, vor dem die alte Regel warnt:
+ein Beleg ohne Guthaben und ohne Vermerk bleibt eine Forderung, die der Kunde
+nie zurückbekommt.
+
+### Migration
+
+`supabase/migrations/20261203120000_proj46_kein_guthaben_bei_rueckzahlung.sql`
+
+- `invoices.refunded_externally boolean not null default false`
+- `invoices_refund_only_on_documents` — nur Stornos und Gutschriften dürfen den
+  Vermerk tragen, eine Rechnung nicht
+- `create_invoice_document` um `p_refunded_externally boolean default false`
+  erweitert; die Guthabenzeile entsteht nur noch `if not v_extern`
+- die alte vierstellige Signatur wurde **vorher explizit entfernt**
+  (`drop function`), sonst stehen zwei Überladungen in der Datenbank und
+  PostgREST kann zwischen ihnen nicht wählen
+
+Der Vorgabewert `false` hält den alten Aufruf am Leben: ein Aufruf mit vier
+Parametern legt weiterhin ein Guthaben an. Eine Prüfung hält das fest, damit
+niemand den Vorgabewert später „aufräumt".
+
+### Geprüft
+
+Vier neue E2E-Prüfungen in
+`tests/PROJ-46-rechnungen-stornieren-gutschreiben.spec.ts`: das Kästchen
+verhindert das Guthaben (beide Dialogsätze, `refunded_externally = true`,
+Betrag negativ, Guthabensumme unverändert) — ohne Kästchen entsteht das
+Guthaben weiter — der Aufruf ohne den neuen Parameter legt weiter ein Guthaben
+an — eine Rechnung selbst kann den Vermerk nicht tragen.
+
+Ergebnis gegen die Testdatenbank: **16 von 16 grün auf Chromium**, 15 grün und
+eine übersprungene auf Mobile Safari (die übersprungene ist der
+Buchhaltungs-Export — Dateidownloads gibt es dort nicht, das war vorher so).
+`npx tsc --noEmit` ohne Befund.
+
+Beim Bauen hat die erste Fassung des Kästchens drei bestehende Prüfungen
+umgebracht: die Beschriftung begann mit „Betrag", und der Gutschrift-Dialog hat
+ein Feld dieses Namens — `getByLabel("Betrag")` fand dann zwei Elemente.
+Behoben wurde die Beschriftung, nicht die Prüfungen: zwei Elemente mit
+demselben Bezeichner sind auch für einen Screenreader doppeldeutig.
+
+### Stand
+
+Migration am 2026-12-03 in **Testdatenbank und Produktion** eingespielt
+(Supabase-SQL-Editor, durch den Betreiber).
+
+Zwischen Migration und Auslieferung des Codes ist die Produktion
+widerspruchsfrei: Der ausgelieferte Stand ruft `create_invoice_document` mit
+vier benannten Parametern auf, und die neue Funktion nimmt diesen Aufruf an —
+der fünfte Parameter hat einen Vorgabewert. Storno und Gutschrift legen in
+diesem Fenster also weiter ein Guthaben an, genau wie vorher. Das Kästchen
+selbst erscheint erst mit dem nächsten Vercel-Deploy.

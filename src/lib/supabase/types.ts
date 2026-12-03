@@ -1648,6 +1648,7 @@ export type Database = {
           invoice_date: string
           invoice_number: string
           reason: string | null
+          refunded_externally: boolean
           reminded_at: string | null
           settled_at: string | null
           vat_rate: number
@@ -1666,6 +1667,7 @@ export type Database = {
           invoice_date: string
           invoice_number: string
           reason?: string | null
+          refunded_externally?: boolean
           reminded_at?: string | null
           settled_at?: string | null
           vat_rate: number
@@ -1684,6 +1686,7 @@ export type Database = {
           invoice_date?: string
           invoice_number?: string
           reason?: string | null
+          refunded_externally?: boolean
           reminded_at?: string | null
           settled_at?: string | null
           vat_rate?: number
@@ -2852,6 +2855,7 @@ export type Database = {
           p_document_type: string
           p_invoice_id: string
           p_reason: string
+          p_refunded_externally?: boolean
         }
         Returns: {
           bounce_fee: number
@@ -2867,6 +2871,7 @@ export type Database = {
           invoice_date: string
           invoice_number: string
           reason: string | null
+          refunded_externally: boolean
           reminded_at: string | null
           settled_at: string | null
           vat_rate: number

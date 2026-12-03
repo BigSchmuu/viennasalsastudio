@@ -10,7 +10,8 @@ async function erstelleBeleg(
   invoiceId: string,
   art: "cancellation" | "credit_note",
   betrag: number,
-  grund: string
+  grund: string,
+  bereitsErstattet: boolean
 ): Promise<ActionResult> {
   if (grund.trim().length === 0) {
     return { error: "Bitte gib einen Grund an." };
@@ -26,6 +27,7 @@ async function erstelleBeleg(
     p_document_type: art,
     p_amount: betrag,
     p_reason: grund.trim(),
+    p_refunded_externally: bereitsErstattet,
   });
 
   if (error) {
@@ -35,6 +37,8 @@ async function erstelleBeleg(
   revalidatePath("/admin/rechnungen");
   revalidatePath("/admin/offene-posten");
   revalidatePath("/profil");
+  // Ohne Vermerk entsteht ein Guthaben — die Kundenakte zeigt es an.
+  revalidatePath("/admin/kunden");
   return { success: true };
 }
 
@@ -45,21 +49,23 @@ async function erstelleBeleg(
  */
 export async function storniereRechnung(
   invoiceId: string,
-  grund: string
+  grund: string,
+  bereitsErstattet = false
 ): Promise<ActionResult> {
-  return erstelleBeleg(invoiceId, "cancellation", 0, grund);
+  return erstelleBeleg(invoiceId, "cancellation", 0, grund, bereitsErstattet);
 }
 
 /** Erstattet einen Teilbetrag einer Rechnung. */
 export async function erstelleGutschrift(
   invoiceId: string,
   betrag: number,
-  grund: string
+  grund: string,
+  bereitsErstattet = false
 ): Promise<ActionResult> {
   if (!Number.isFinite(betrag) || betrag <= 0) {
     return { error: "Der Betrag muss größer als null sein." };
   }
-  return erstelleBeleg(invoiceId, "credit_note", betrag, grund);
+  return erstelleBeleg(invoiceId, "credit_note", betrag, grund, bereitsErstattet);
 }
 
 export async function updateInvoiceSettings(formData: FormData): Promise<ActionResult> {
