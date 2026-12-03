@@ -689,7 +689,27 @@ nie an. Ausgeliefert wurde deshalb aus einem **frischen Klon des Commits** mit
 schon die halbfertige PROJ-108, und ein CLI-Deploy lädt das Verzeichnis hoch,
 nicht den Commit.
 
-Zwei Folgen davon: Der Alias `viennasalsastudio-git-main-…` zeigt weiter auf
+Zwei Folgen davon: Der Alias `viennasalsastudio-git-main-…` zeigte weiter auf
 den vorigen Deploy — er gehört zu Git-Deploys, nicht zu CLI-Deploys. Und die
-Ursache ist nicht behoben: Solange die GitHub-Anbindung nicht wieder auslöst,
-wird jeder weitere Push ebenso wirkungslos bleiben.
+Ursache war zunächst nicht behoben: Solange die GitHub-Anbindung nicht wieder
+auslöste, wäre jeder weitere Push ebenso wirkungslos geblieben.
+
+#### Nachtrag: Die Git-Anbindung ist wieder in Ordnung
+
+Am 2026-12-03 abends neu geknüpft, ohne Dashboard:
+
+```bash
+vercel git disconnect --yes
+vercel git connect https://github.com/BigSchmuu/viennasalsastudio.git --yes
+```
+
+Die Einstellung auf Vercel-Seite war nie verloren (`vercel project inspect`
+zeigte Repo und Produktionszweig `main` unverändert) — gefehlt hat der Webhook
+auf GitHub-Seite, den Vercel beim Verbinden neu anlegt. Dass `git connect`
+**ohne** Browser-Schritt durchlief, zeigt zugleich: Die Vercel-GitHub-App hatte
+den Zugriff auf das Repo nicht verloren.
+
+Belegt durch den nächsten Push (`99a530c`): Vercel begann innerhalb von
+Sekunden zu bauen, Deploy `dpl_G7cjjPA9kUSWCZsTAz2NieMvUMbb` (2026-12-03 23:46,
+57 s), und **alle vier** Aliasse zeigen darauf, `viennasalsastudio-git-main-…`
+eingeschlossen. Ein CLI-Deploy aus dem Klon ist damit nicht mehr nötig.

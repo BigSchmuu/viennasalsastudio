@@ -260,13 +260,13 @@ nicht den Commit. `.env.local` wurde vor dem Upload aus dem Klon entfernt —
 läge sie dabei, könnte Next.js beim Bauen die Vercel-Variablen damit
 überschreiben.
 
-Folge wie bei PROJ-46: Der Alias `viennasalsastudio-git-main-…` zeigt weiter
-auf einen älteren Deploy, er gehört zu Git-Deploys.
+Noch am selben Abend wurde die Git-Anbindung wieder geknüpft (siehe PROJ-46,
+Nachtrag). Der Push von `99a530c` löste daraufhin einen regulären Git-Deploy
+aus: `dpl_G7cjjPA9kUSWCZsTAz2NieMvUMbb`, 23:46, inhaltsgleicher
+Anwendungscode. Seitdem läuft die Auslieferung wieder über `git push`.
 
 ### Noch nicht geschehen
 
-- Der Commit liegt **nur lokal**, er ist nicht gepusht. Der ausgelieferte Stand
-  existiert damit nur auf dem Rechner des Betreibers und bei Vercel.
 - Niemand hat die Seite im Betrieb benutzt. Die Testdatenbank hat derzeit
   **keinen einzigen Zahlungszyklus**; die Suite legt sich daher einen an und
   räumt ihn wieder weg. In der Produktion gibt es den Zyklus ab 30.11.2026,
