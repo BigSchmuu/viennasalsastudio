@@ -664,9 +664,32 @@ demselben Bezeichner sind auch für einen Screenreader doppeldeutig.
 Migration am 2026-12-03 in **Testdatenbank und Produktion** eingespielt
 (Supabase-SQL-Editor, durch den Betreiber).
 
-Zwischen Migration und Auslieferung des Codes ist die Produktion
-widerspruchsfrei: Der ausgelieferte Stand ruft `create_invoice_document` mit
-vier benannten Parametern auf, und die neue Funktion nimmt diesen Aufruf an —
-der fünfte Parameter hat einen Vorgabewert. Storno und Gutschrift legen in
-diesem Fenster also weiter ein Guthaben an, genau wie vorher. Das Kästchen
-selbst erscheint erst mit dem nächsten Vercel-Deploy.
+Zwischen Migration und Auslieferung des Codes war die Produktion
+widerspruchsfrei: Der damals ausgelieferte Stand rief `create_invoice_document`
+mit vier benannten Parametern auf, und die neue Funktion nimmt diesen Aufruf an
+— der fünfte Parameter hat einen Vorgabewert. Storno und Gutschrift legten in
+diesem Fenster weiter ein Guthaben an, genau wie vorher.
+
+### Ausgeliefert
+
+**Stand:** `6bd8c2a` — **Deploy:** `dpl_4Hn75thsgMxpEJk8nF6LLozNXNZY`,
+2026-12-03 17:48 (Wien). Aliasse `app.viennasalsastudio.at` und
+`viennasalsastudio.vercel.app` zeigen darauf.
+
+Vorab: `npm run lint` sauber, `npm run build` erfolgreich. Nachgeprüft gegen
+die Produktion: `/`, `/kurse`, `/login`, `/en`, `/faq` antworten mit 200;
+`/admin/rechnungen` und `/profil` leiten unangemeldet mit 307 zur Anmeldung.
+
+**Besonderheit dieser Auslieferung:** Der Push auf `main` hat bei Vercel
+**keinen** Deploy ausgelöst — nicht einmal einen abgebrochenen. Der Commit lag
+auf GitHub (`refs/heads/main` = `6bd8c2a`), die Projekteinstellung war in
+Ordnung (Repo verbunden, Produktionszweig `main`), also kam der Auslöser selbst
+nie an. Ausgeliefert wurde deshalb aus einem **frischen Klon des Commits** mit
+`vercel --prod`, nicht aus dem Arbeitsverzeichnis: Dort lag zu diesem Zeitpunkt
+schon die halbfertige PROJ-108, und ein CLI-Deploy lädt das Verzeichnis hoch,
+nicht den Commit.
+
+Zwei Folgen davon: Der Alias `viennasalsastudio-git-main-…` zeigt weiter auf
+den vorigen Deploy — er gehört zu Git-Deploys, nicht zu CLI-Deploys. Und die
+Ursache ist nicht behoben: Solange die GitHub-Anbindung nicht wieder auslöst,
+wird jeder weitere Push ebenso wirkungslos bleiben.
