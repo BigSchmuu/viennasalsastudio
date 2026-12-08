@@ -389,12 +389,46 @@ zu tun haben:
   PROJ-107: ein 21-Tage-Zyklus, den die Längenregel seit 2026-11-18 nicht mehr
   zulässt. Auf 28 Tage angehoben
 
+### Was der erste Prüflauf aufdeckte
+
+Die 30 Datenbankprüfungen liefen nach dem Einspielen; drei Dinge kamen dabei
+heraus, und nur eines war ein Fehler im Code.
+
+**Eine Beschränkung ließ einen unvollständigen Posten durch** (zweite
+Migration, `20261209000000`). Die Regel lautete
+`kind <> 'monatlich' or (… and due_day between 1 and 28)`. Bei `due_day = NULL`
+ergibt `between` aber nicht FALSE, sondern NULL — und eine CHECK-Beschränkung
+weist nur FALSE ab. Ein monatlicher Posten ohne Fälligkeitstag kam damit in die
+Tabelle, und `faelligkeitenImZeitraum` hätte ihn in **keiner** Summe gezählt:
+Er hätte in der Liste gestanden und wäre nirgends aufgetaucht. Behoben mit
+einem ausdrücklichen `due_day is not null`.
+
+**Zwei Fehler steckten in den Prüfungen selbst**, nicht im Code:
+
+- Ich hatte `rpc` aus dem Client herausgelöst und damit seine Bindung verloren.
+  Die Prüfung schlug fehl, obwohl sie das Richtige prüfte.
+- Eine Prüfung verglich die Kurssummen gegen eine **Kopfrechnung** (153 €), und
+  die war falsch — es sind 195 €, weil die Storno-Prüfungen vorher laufen und
+  ihre 18 € mitzählen. Ersetzt durch die Eigenschaft, auf die es wirklich
+  ankommt: *Die Kursansicht muss dieselbe Summe ergeben wie die Ansicht nach
+  Art.* Diese Prüfung hängt an keiner Reihenfolge und findet jeden verlorenen
+  Cent. Dazu eine zweite, die 10 € auf drei Kurse teilt und nachrechnet, dass
+  3,34 + 3,33 + 3,33 wieder genau 10 sind.
+
+Dazu eine Kleinigkeit am Fixture: Ein Event mit Ticketverkauf braucht Kapazität
+und Preise (`events_tickets_vollstaendig`).
+
 ### Was der Betreiber einspielen muss
 
-Die Migration `20261208230000_proj110_finanzueberblick.sql` in **Test und
-Produktion**. Sie legt nur neu an und ändert keine bestehenden Daten; die
-beiden neuen Spalten sind nullbar, und die Haken und erledigten Posten von
-vorher bleiben, wie sie sind.
+Zwei Migrationen in **Test und Produktion**:
+
+1. `20261208230000_proj110_finanzueberblick.sql` — eingespielt am 2026-12-08.
+   Legt nur neu an; die beiden neuen Spalten sind nullbar, und die Haken und
+   erledigten Posten von vorher bleiben, wie sie sind.
+2. `20261209000000_proj110_monatlicher_posten_braucht_faelligkeitstag.sql` —
+   die berichtigte Beschränkung. Die Tabelle ist neu und in der Produktion
+   leer; in der Testdatenbank wurde die eine Zeile, die durch die Lücke kam,
+   vorher entfernt.
 
 Danach ist noch nichts zu sehen: Der Finanzüberblick selbst kommt mit
 `/frontend`.

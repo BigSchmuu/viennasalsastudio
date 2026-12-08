@@ -236,6 +236,12 @@ beforeAll(async () => {
       name: `E2E110 Prüfevent ${marke}`,
       slug: `e2e110-pruefevent-${marke}`,
       starts_at: "2024-03-20T19:00:00Z",
+      // Wer Tickets verkauft, braucht Kapazität und Preise
+      // (events_tickets_vollstaendig).
+      sales_mode: "tickets",
+      capacity: 10,
+      price_normal: 15,
+      price_student: 12,
     })
     .select("id")
     .single();
@@ -368,11 +374,12 @@ describe("Die Rechte", () => {
   it("macht den Zahlungsstrom selbst nicht aufrufbar", async () => {
     // Die innere Funktion hat kein EXECUTE für `authenticated`. Sonst käme man
     // an die Einzelbewegungen vorbei an der Admin-Prüfung.
-    const ruf = alsAdmin.rpc as unknown as (
-      name: string,
-      args: unknown
-    ) => Promise<{ error: { message: string } | null }>;
-    const { error } = await ruf("finanz_zahlungsstrom_intern", {
+    const ruf = alsAdmin as unknown as {
+      rpc: (name: string, args: unknown) => Promise<{
+        error: { message: string } | null;
+      }>;
+    };
+    const { error } = await ruf.rpc("finanz_zahlungsstrom_intern", {
       p_von: VON,
       p_bis: BIS,
     });
@@ -488,12 +495,49 @@ describe("Die Verteilung auf die Kurse", () => {
     expect(zeilen.get(kurse[0])).toBeGreaterThan(0);
   });
 
-  it("verteilt einen Flatrate-Beitrag cent-genau auf die belegten Kurse", async () => {
+  it("verliert bei der Verteilung keinen Cent", async () => {
+    // Die Eigenschaft, auf die es ankommt — und sie hängt an keiner
+    // Kopfrechnung: Die Kursansicht muss dieselbe Summe ergeben wie die
+    // Ansicht nach Art. Weicht sie ab, ist bei der Verteilung Geld
+    // verschwunden oder doppelt gezählt worden.
     const zeilen = await kurszeilen();
-    const summeKurse = kurse.reduce((s, id) => s + (zeilen.get(id) ?? 0), 0);
-    // 50 + 30 Flatrate und 60 + 40 + 33 − 60 Kursabo: zusammen 153.
-    // Entscheidend ist, dass nichts durch die Teilung verloren geht.
-    expect(summeKurse).toBeCloseTo(153, 2);
+    const summeKursansicht = [...zeilen.values()].reduce((a, b) => a + b, 0);
+
+    let summeArten = 0;
+    for (const wert of (await arten()).values()) {
+      if (wert.zaehlt) summeArten += wert.betrag;
+    }
+
+    expect(summeKursansicht).toBeCloseTo(summeArten, 2);
+  });
+
+  it("teilt einen unteilbaren Betrag cent-genau auf drei Kurse", async () => {
+    const vorher = await kurszeilen();
+    const davor = kurse.map((id) => vorher.get(id) ?? 0);
+
+    // 10 € auf drei Kurse: 3,34 + 3,33 + 3,33. Eine einfache Division ergäbe
+    // dreimal 3,3333… und damit eine Summe, die nicht 10 ist.
+    const { error: zahlFehler } = await service.from("cash_payments").insert({
+      customer_id: kunde.flat,
+      subscription_id: abo.flat,
+      amount: 10,
+      paid_on: "2024-03-25",
+    });
+    expect(zahlFehler, zahlFehler?.message).toBeNull();
+
+    const nachher = await kurszeilen();
+    const anteile = kurse.map((id, i) => (nachher.get(id) ?? 0) - davor[i]);
+
+    expect(anteile.reduce((a, b) => a + b, 0)).toBeCloseTo(10, 10);
+    for (const anteil of anteile) {
+      expect(Math.abs(anteil - 10 / 3)).toBeLessThanOrEqual(0.01);
+    }
+
+    await service
+      .from("cash_payments")
+      .delete()
+      .eq("subscription_id", abo.flat)
+      .eq("paid_on", "2024-03-25");
   });
 
   it("ordnet eine Ticketeinnahme keinem Kurs zu", async () => {
@@ -645,12 +689,18 @@ describe("Die Beschränkungen der neuen Tabellen", () => {
       .eq("role", "miete")
       .single();
 
-    const { error } = await service.from("expenses").insert({
-      category_id: kategorie!.id,
-      amount: 1200,
-      kind: "monatlich",
-      valid_from: "2024-01-01",
-    });
+    const { data, error } = await service
+      .from("expenses")
+      .insert({
+        category_id: kategorie!.id,
+        amount: 1200,
+        kind: "monatlich",
+        valid_from: "2024-01-01",
+      })
+      .select("id");
+    // Kommt die Zeile trotzdem durch, muss sie weg: Sonst steht sie der
+    // berichtigten Beschränkung im Weg.
+    if (data?.[0]) posten.push(data[0].id);
     expect(error?.message).toMatch(/expenses_monatlich_form/);
   });
 
