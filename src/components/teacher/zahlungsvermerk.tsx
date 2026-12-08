@@ -31,7 +31,9 @@ export function Zahlungsvermerk({ stand }: { stand: Zahlungsstand }) {
   const zeigeVorher = v.art !== "zwei-zyklen" && v.offenVorher > 0;
 
   return (
-    <span className="flex flex-wrap items-center gap-1">
+    // Ein div, kein span: Badge rendert selbst ein div, und ein Blockelement
+    // in einem Textelement ist ungültiges Markup (tests/markup-verschachtelung).
+    <div className="flex flex-wrap items-center gap-1">
       <Badge
         variant="outline"
         className={cn(
@@ -53,6 +55,6 @@ export function Zahlungsvermerk({ stand }: { stand: Zahlungsstand }) {
           vorher: {EUR.format(v.offenVorher)}
         </Badge>
       )}
-    </span>
+    </div>
   );
 }

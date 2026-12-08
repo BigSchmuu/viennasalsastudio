@@ -1,8 +1,8 @@
 # PROJ-110: Finanzüberblick — Einnahmen und Ausgaben gegenüberstellen
 
-## Status: Architected
+## Status: In Progress
 **Created:** 2026-12-08
-**Last Updated:** 2026-12-08
+**Last Updated:** 2026-12-09
 
 ## Dependencies
 - Requires + **ändert**: PROJ-17 (Admin-Analytics) — Zeitraumfilter, Kacheln und Verlaufsgraph werden wiederverwendet; Umsatz-Kachel und Verlauf rechnen danach mit allen Einnahmen (`src/lib/analytics/period.ts`, `metric-tile.tsx`, `trend-chart.tsx`, `period-filter.tsx`)
@@ -42,7 +42,9 @@
 - [ ] Angenommen eine Lastschrift wurde zurückgebucht, wenn das `bounced_at` im Zeitraum liegt, dann wird ihr Betrag in diesem Zeitraum abgezogen — auch wenn der Einzug in einem früheren Zeitraum lag
 - [ ] Angenommen ein Barzahler hat im Zeitraum bezahlt, wenn ich den Überblick öffne, dann zählt der Betrag mit seinem `paid_on` in der Zeile „Barzahler"
 - [ ] Angenommen ein Tänzer der Showgruppe wurde im Zeitraum abgehakt, wenn ich den Überblick öffne, dann zählt der am Eintrag festgehaltene Beitrag innerhalb der Gruppe Barzahlung in der Zeile „Showgruppe"
-- [ ] Angenommen ein Kunde hat im Zeitraum Guthaben eingelöst, wenn ich den Überblick öffne, dann mindert der eingelöste Betrag die Einnahmen
+- [ ] Angenommen ein Kunde hat im Zeitraum Guthaben mit einer Lastschrift verrechnet, wenn ich den Überblick öffne, dann **mindert das die Einnahmen nicht** — die Lastschrift war schon um diesen Betrag kleiner; der Bereich nennt den verrechneten Betrag nur als Hinweis
+- [ ] Angenommen eine Rechnung wurde storniert **und das Geld zurückgezahlt**, wenn ich den Überblick öffne, dann mindert der Storno die Einnahmen an seinem Datum
+- [ ] Angenommen ein Storno wurde **nicht ausgezahlt, sondern als Guthaben gutgeschrieben**, wenn ich den Überblick öffne, dann mindert er die Einnahmen nicht — das Geld hat das Haus nicht verlassen
 
 ### Ausgaben am Kurs
 - [ ] Angenommen ein Kurs hat Miete 25 € und Honorar 60 € je Termin, wenn im Zeitraum vier Termine stattfanden, dann stehen bei diesem Kurs 100 € Miete und 240 € Honorar
@@ -83,7 +85,8 @@
 - **Kurs ohne hinterlegte Kosten.** Gefährlichster Fall: Ein Kurs mit Einnahmen und ohne Kosten sieht hochprofitabel aus. Deshalb ein eigener Hinweis an der Zeile, kein stilles 0 €.
 - **Rücklastschrift über die Zeitraumgrenze.** Einzug im Januar, Rückbuchung im Februar: Der Januar bleibt unberührt, der Februar wird gemindert. Das ist die Folge der Kassensicht und muss in der Ansicht erklärt werden, sonst wirkt der Februar grundlos schlecht.
 - **Rechnung ohne `collection_item_id`** (von Hand angelegt oder Gutschrift aus PROJ-46): zählt unter „Sonstige Rechnungen", nicht bei Abos.
-- **Gutschrift/Storno aus PROJ-46**: mindert die Einnahmen an ihrem eigenen Datum, genau wie eine Rücklastschrift.
+- **Gutschrift/Storno aus PROJ-46**: mindert die Einnahmen nur, wenn das Geld wirklich zurückgezahlt wurde (`refunded_externally`). Andernfalls ist daraus Guthaben geworden, und das Geld verlässt das Haus erst später — als kleinere Lastschrift.
+- **Doppelte Minderung.** Zwei Fallen, die beim Bauen geprüft wurden und die jede für sich die Einnahmen zu niedrig zeigen würden: Verrechnetes Guthaben ist bereits in der kleineren Lastschrift enthalten (`redeem_customer_credit` senkt die Einzugsposition, und die Rechnung entsteht aus der gesenkten Position). Ein nicht ausgezahlter Storno wird zu Guthaben, das später dasselbe tut. Beide dürfen deshalb **nicht** zusätzlich abgezogen werden.
 - **Flatrate mit Kursen in verschiedenen Zeiträumen.** Verteilt wird nach der Kursbelegung **zum Zeitpunkt des Zahlungseingangs**, nicht nach der heutigen — sonst verschieben sich alte Monate, wenn jemand einen Kurs verlässt.
 - **Kurs mit mehreren Terminen pro Woche.** `occurrencesBetween` rechnet je Wochentag; ein Kurs mit zwei Terminen in der Woche kostet doppelt. Das muss beim Eintragen klar sein („je Termin", nicht „je Woche").
 - **Zeitraum in der Zukunft.** Kosten je Termin ließen sich vorausrechnen, Einnahmen nicht. Zukünftige Zeiträume zeigen deshalb keinen Vergleich, sondern einen Hinweis.
@@ -162,7 +165,8 @@
 │   ├── Einnahmen je Art
 │   │   ├── Lastschrift ......... Abos · Tickets · sonstige Rechnungen
 │   │   ├── Barzahlung .......... Barzahler · Showgruppe
-│   │   └── abzüglich ........... Rückbuchungen · Storno · eingelöstes Guthaben
+│   │   ├── abzüglich ........... Rückbuchungen · ausgezahlte Stornos
+│   │   └── nur als Hinweis ..... mit Guthaben verrechnet (mindert nichts)
 │   └── Ausgaben je Kategorie
 │       ├── Miete ............... gerechnet aus den Kursterminen
 │       ├── Honorar ............. gerechnet aus den Kursterminen
@@ -266,6 +270,134 @@ Showgruppen-Beträge und die Funktion existieren.
 ### Neue Pakete
 
 Keine. Zeitraumfilter, Kacheln, Verlaufsgraph, Tabellen und Dialoge sind vorhanden.
+
+## Umsetzung: Backend
+
+### Die Migration
+
+`supabase/migrations/20261208230000_proj110_finanzueberblick.sql` — vier neue
+Tabellen, zwei Spalten an bestehenden Tabellen, vier Funktionen, acht Teile.
+
+| Teil | Was | Wofür |
+|---|---|---|
+| 1 | `expense_categories` | Startliste mit sieben Kategorien; `role` hält „miete“ und „honorar“ fest, damit ein Umbenennen in „Saalmiete“ den Code nicht abhängt. **Keine DELETE-Richtlinie** — Stilllegen ist die einzige Möglichkeit, und zwar in der Datenbank, nicht nur in der Oberfläche |
+| 2 | `course_costs` | Miete und Honorar je Termin, mit `valid_from`/`valid_to`. Ein Trigger weist überlappende Zeiträume ab, damit ein Datum genau einen Satz ergibt |
+| 3 | `expenses` | Einmalig (`due_on`) oder monatlich (`valid_from`, `due_day`), erzwungen über zwei CHECK-Beschränkungen. `due_day` reicht nur bis 28 |
+| 4 | `show_group_settings` + `show_group_payments.amount` | Der Beitrag, und der am Haken festgehaltene Betrag |
+| 5 | `invoices.settled_kind` | bezahlt oder abgeschrieben |
+| 6 | `finanz_zahlungsstrom_intern` | Eine Zeile je Geldbewegung, vorzeichenbehaftet |
+| 7 | `finanz_einnahmen_je_art`, `finanz_einnahmen_je_kurs` | Die beiden Aggregationen darüber |
+| 8 | Rechte | Entzug für `public`/`anon`, EXECUTE nur für `authenticated` — und für die innere Funktion gar nicht |
+
+### Zwei Doppelzählfallen, beide gefunden und geschlossen
+
+Beim Lesen des bestehenden Codes stellte sich heraus, dass **ein
+Abnahmekriterium meiner eigenen Spezifikation falsch war**. Es verlangte, dass
+eingelöstes Guthaben die Einnahmen mindert. Das wäre eine zweite Minderung
+derselben Sache: `redeem_customer_credit` senkt die Einzugsposition, und die
+Rechnung entsteht aus der gesenkten Position — die Lastschrift war also schon
+um diesen Betrag kleiner. Das Kriterium ist berichtigt; das Guthaben läuft
+jetzt als Hinweis mit (`zaehlt = false`) und mindert nichts.
+
+Die Gegenrichtung hat dieselbe Falle: Ein **Storno, der nicht ausgezahlt**
+wurde, erzeugt Guthaben (`origin = 'storno'`), und das mindert später von sich
+aus die Lastschrift. Gezählt wird ein Storno deshalb nur mit
+`refunded_externally = true`. Beide Fallen hätten die Einnahmen zu niedrig
+gezeigt, und keine davon hätte sich von außen bemerkbar gemacht.
+
+### Erledigt heißt bezahlt oder abgeschrieben
+
+`invoices.settled_at` sagt nur „erledigt“. Auf die Frage, ob dabei immer Geld
+kommt, lautete die Antwort des Betreibers: **beides kommt vor.** Ohne
+Unterscheidung müsste die Einnahmenrechnung raten, und beide Antworten wären
+falsch — entweder fehlt Geld, das wirklich kam, oder es erscheint Geld, das nie
+kam. Deshalb:
+
+- Neue Spalte `settled_kind` (bezahlt | abgeschrieben), nur zusammen mit
+  `settled_at` erlaubt
+- `setSettled` nimmt die Art statt eines Schalters; die Liste „Offene Posten“
+  hat jetzt zwei Knöpfe statt einem
+- Gezählt wird nur „bezahlt“, und zwar samt Mahngebühr am Tag des Hakens
+- **Haken aus der Zeit davor tragen NULL** und lösen keine Einnahme aus. Das
+  ist die vorsichtige Richtung: Lieber eine Einnahme, die der Betreiber
+  nachträgt, als eine, die die App erfindet
+
+### Was die Datenbank rechnet, und was nicht
+
+Die Einnahmen rechnet die Datenbank, die Termine die App — wie im Entwurf. Dazu
+kamen zwei weitere Teilungen:
+
+- **Die Ausgaben rechnet die App** (`src/lib/finanzen/ausgaben.ts`). Ein
+  monatlicher Posten ist eine Regel, und welche Fälligkeitstage in einen
+  Zeitraum fallen, ist dieselbe Art Datumsrechnung wie bei den Kursterminen.
+  Gerechnet wird in Zeichenketten der Form JJJJ-MM-TT, nicht mit `Date`: Bei
+  einem Fälligkeitstag am Monatsersten entscheidet die Zeitzone sonst darüber,
+  ob ein Posten noch in den Vormonat fällt
+- **Die Kurskosten rechnet die App** (`src/lib/finanzen/kurskosten.ts`), weil
+  sie an den Terminen hängen. `kostenFuerTermine` zählt Termine **ohne**
+  hinterlegten Satz getrennt, statt sie mit 0 zu verrechnen
+
+### Cent-genau verteilt
+
+Ein Flatrate-Beitrag von 50 € auf drei Kurse ist nicht teilbar. Verteilt wird
+deshalb über die Differenz zweier aufgerundeter Teilsummen
+(`round(betrag·nr/anzahl) − round(betrag·(nr−1)/anzahl)`). Das summiert sich
+exakt auf den Beitrag — auch bei drei Kursen, auch bei negativen Beträgen
+(eine Rückbuchung einer Flatrate). Eine einfache Division hätte die Kursliste
+um Cents von der Gesamtsumme abweichen lassen, und in einer Geldansicht lädt
+das zum Zweifeln ein.
+
+### Dateien
+
+| Datei | Was |
+|---|---|
+| `supabase/migrations/20261208230000_proj110_finanzueberblick.sql` | neu, 530 Zeilen |
+| `src/lib/finanzen/ausgaben.ts` | neu — welche Ausgaben in einen Zeitraum fallen |
+| `src/lib/finanzen/kurskosten.ts` | neu — Satz je Termin, Termine ohne Satz |
+| `src/lib/finanzen/einnahmen.ts` | neu — die Lesestelle, wirft bei Fehlern |
+| `src/lib/actions/admin/finanzen.ts` | neu — Kategorien, Ausgaben, Kurskosten, Showgruppen-Beitrag |
+| `src/lib/actions/admin/open-items.ts` | `setSettled` nimmt die Art |
+| `src/lib/actions/admin/showgruppe.ts` | der Haken hält den Betrag fest |
+| `src/components/admin/open-items/open-items-list.tsx` | zwei Knöpfe statt einem |
+| `src/app/admin/offene-posten/page.tsx` | liefert die Art mit |
+| `src/lib/supabase/types.ts` | vier Tabellen, zwei Spalten, drei Funktionen (von Hand) |
+
+### Prüfungen
+
+- **31 Unit-Prüfungen** zu den drei neuen Modulen, grün: Monatsregeln,
+  Gültigkeiten, Termine ohne Satz, die zwei Zahlen der Kachel, und dass ein
+  Lesefehler wirft statt eine leere Summe zu liefern
+- **29 Datenbankprüfungen** geschrieben (`tests/PROJ-110-finanzueberblick-db.test.ts`):
+  Rechte, jede Einnahmeart, beide Doppelzählfallen, die Verteilung samt
+  Cent-Genauigkeit, die Belegung vom Zahlungstag, der Showgruppen-Beitrag und
+  die Beschränkungen. Sie laufen, sobald die Migration eingespielt ist
+- Der Zeitraum der Datenbankprüfungen liegt im **März 2024**, und gemessen wird
+  die *Veränderung* gegen einen Ausgangswert vor dem Anlegen der Fixtures.
+  Diese Datenbank ist keine leere Bühne
+
+### Zwei Funde außerhalb von PROJ-110
+
+Der vollständige Unit-Lauf deckte zwei Dinge auf, die nichts mit diesem Feature
+zu tun haben:
+
+- **PROJ-109 ist mit ungültigem Markup ausgeliefert worden.** Der
+  Zahlungsvermerk stand in einem `<span>`, und `Badge` rendert ein `<div>` — ein
+  Blockelement in einem Textelement. Die projektweite Prüfung
+  `tests/markup-verschachtelung.test.ts` fand es. Behoben (jetzt ein `div`); es
+  geht mit dem nächsten Deploy mit raus
+- **PROJ-97 hatte einen roten Datenbanktest** derselben Art wie die drei aus
+  PROJ-107: ein 21-Tage-Zyklus, den die Längenregel seit 2026-11-18 nicht mehr
+  zulässt. Auf 28 Tage angehoben
+
+### Was der Betreiber einspielen muss
+
+Die Migration `20261208230000_proj110_finanzueberblick.sql` in **Test und
+Produktion**. Sie legt nur neu an und ändert keine bestehenden Daten; die
+beiden neuen Spalten sind nullbar, und die Haken und erledigten Posten von
+vorher bleiben, wie sie sind.
+
+Danach ist noch nichts zu sehen: Der Finanzüberblick selbst kommt mit
+`/frontend`.
 
 ## QA Test Results
 _To be added by /qa_

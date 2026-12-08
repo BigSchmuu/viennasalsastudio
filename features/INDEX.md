@@ -187,7 +187,7 @@
 
 | PROJ-109 | Barzahler im gemeinsamen Zyklus — getrennter Block, Zahlungsvermerk, Austragen | Deployed | [PROJ-109](../features/PROJ-109-barzahler-im-gemeinsamen-zyklus.md) | 2026-12-08 |
 
-| PROJ-110 | Finanzüberblick — Einnahmen und Ausgaben gegenüberstellen | Architected | [PROJ-110](../features/PROJ-110-finanzueberblick.md) | 2026-12-08 |
+| PROJ-110 | Finanzüberblick — Einnahmen und Ausgaben gegenüberstellen | In Progress | [PROJ-110](../features/PROJ-110-finanzueberblick.md) | 2026-12-08 |
 
 <!-- Add features above this line -->
 

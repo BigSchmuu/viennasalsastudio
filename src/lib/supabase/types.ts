@@ -490,6 +490,39 @@ export type Database = {
           },
         ]
       }
+      course_costs: {
+        Row: {
+          course_id: string
+          created_at: string
+          created_by: string | null
+          fee: number
+          id: string
+          rent: number
+          valid_from: string
+          valid_to: string | null
+        }
+        Insert: {
+          course_id: string
+          created_at?: string
+          created_by?: string | null
+          fee?: number
+          id?: string
+          rent?: number
+          valid_from: string
+          valid_to?: string | null
+        }
+        Update: {
+          course_id?: string
+          created_at?: string
+          created_by?: string | null
+          fee?: number
+          id?: string
+          rent?: number
+          valid_from?: string
+          valid_to?: string | null
+        }
+        Relationships: []
+      }
       course_entry_dates: {
         Row: {
           course_id: string
@@ -1499,6 +1532,75 @@ export type Database = {
           },
         ]
       }
+      expense_categories: {
+        Row: {
+          active: boolean
+          created_at: string
+          id: string
+          name: string
+          role: string | null
+          sort_order: number
+        }
+        Insert: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          name: string
+          role?: string | null
+          sort_order?: number
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          name?: string
+          role?: string | null
+          sort_order?: number
+        }
+        Relationships: []
+      }
+      expenses: {
+        Row: {
+          amount: number
+          category_id: string
+          created_at: string
+          created_by: string | null
+          due_day: number | null
+          due_on: string | null
+          id: string
+          kind: string
+          note: string | null
+          valid_from: string | null
+          valid_to: string | null
+        }
+        Insert: {
+          amount: number
+          category_id: string
+          created_at?: string
+          created_by?: string | null
+          due_day?: number | null
+          due_on?: string | null
+          id?: string
+          kind: string
+          note?: string | null
+          valid_from?: string | null
+          valid_to?: string | null
+        }
+        Update: {
+          amount?: number
+          category_id?: string
+          created_at?: string
+          created_by?: string | null
+          due_day?: number | null
+          due_on?: string | null
+          id?: string
+          kind?: string
+          note?: string | null
+          valid_from?: string | null
+          valid_to?: string | null
+        }
+        Relationships: []
+      }
       guest_dancers: {
         Row: {
           customer_id: string
@@ -1651,6 +1753,7 @@ export type Database = {
           refunded_externally: boolean
           reminded_at: string | null
           settled_at: string | null
+          settled_kind: string | null
           vat_rate: number
         }
         Insert: {
@@ -1670,6 +1773,7 @@ export type Database = {
           refunded_externally?: boolean
           reminded_at?: string | null
           settled_at?: string | null
+          settled_kind?: string | null
           vat_rate: number
         }
         Update: {
@@ -1689,6 +1793,7 @@ export type Database = {
           refunded_externally?: boolean
           reminded_at?: string | null
           settled_at?: string | null
+          settled_kind?: string | null
           vat_rate?: number
         }
         Relationships: [
@@ -2231,6 +2336,7 @@ export type Database = {
           dancer_id: string
           id: string
           marked_at: string
+          amount: number | null
           marked_by: string | null
         }
         Insert: {
@@ -2238,6 +2344,7 @@ export type Database = {
           dancer_id: string
           id?: string
           marked_at?: string
+          amount?: number | null
           marked_by?: string | null
         }
         Update: {
@@ -2245,7 +2352,26 @@ export type Database = {
           dancer_id?: string
           id?: string
           marked_at?: string
+          amount?: number | null
           marked_by?: string | null
+        }
+        Relationships: []
+      }
+      show_group_settings: {
+        Row: {
+          fee: number | null
+          only_row: boolean
+          updated_at: string
+        }
+        Insert: {
+          fee?: number | null
+          only_row?: boolean
+          updated_at?: string
+        }
+        Update: {
+          fee?: number | null
+          only_row?: boolean
+          updated_at?: string
         }
         Relationships: []
       }
@@ -3203,6 +3329,26 @@ export type Database = {
           spaet_tag: string | null
           subscription_id: string
         }[]
+      }
+      finanz_einnahmen_je_art: {
+        Args: { p_bis: string; p_von: string }
+        Returns: {
+          art: string
+          betrag: number
+          zaehlt: boolean
+        }[]
+      }
+      finanz_einnahmen_je_kurs: {
+        Args: { p_bis: string; p_von: string }
+        Returns: {
+          betrag: number
+          kurs_id: string | null
+          zuordnung: string
+        }[]
+      }
+      showgruppen_betraege_nachtragen: {
+        Args: Record<string, never>
+        Returns: number
       }
       get_cash_cycles: {
         Args: Record<string, never>

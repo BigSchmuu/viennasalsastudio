@@ -16,7 +16,7 @@ export default async function OffenePostenPage({
   // there is no second list that could drift out of sync with the invoices.
   let query = supabase
     .from("invoices")
-    .select("id, customer_id, invoice_number, bounced_at, gross_amount, bounce_fee, reminded_at, settled_at, profiles(full_name)")
+    .select("id, customer_id, invoice_number, bounced_at, gross_amount, bounce_fee, reminded_at, settled_at, settled_kind, profiles(full_name)")
     .not("bounced_at", "is", null)
     // PROJ-46: Nur echte Rechnungen sind offene Posten. Ein Storno kann
     // heute nicht zurückgebucht werden — der Trigger lässt es gar nicht zu —,
@@ -59,6 +59,7 @@ export default async function OffenePostenPage({
     gutgeschrieben: gutgeschriebenJeRechnung.get(r.id) ?? 0,
     remindedAt: r.reminded_at,
     settledAt: r.settled_at,
+    settledKind: (r.settled_kind as "bezahlt" | "abgeschrieben" | null) ?? null,
     hasEmail: Boolean(emailById.get(r.customer_id)),
   }));
 

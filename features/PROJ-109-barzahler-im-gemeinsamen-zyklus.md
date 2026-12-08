@@ -556,6 +556,20 @@ Browser durch und einzeln wiederholt grün. Es ist das bekannte Muster dieser
 Suite — feste Wartezeiten vor der Hydration, bei geladenem Entwicklungsserver zu
 kurz. Keiner der beiden berührt PROJ-109.
 
+### Nachtrag vom 2026-12-09: ungültiges Markup
+
+Der vollständige Unit-Lauf während PROJ-110 deckte auf, dass der
+Zahlungsvermerk in einem `<span>` stand — und `Badge` rendert ein `<div>`. Ein
+Blockelement in einem Textelement ist ungültiges Markup; React meldet es als
+Verschachtelungsfehler, und der Browser darf den Baum umbauen. Gefunden hat es
+die projektweite Prüfung `tests/markup-verschachtelung.test.ts`, die beim
+Prüflauf dieses Features nicht mitgelaufen war.
+
+Behoben in `src/components/teacher/zahlungsvermerk.tsx` (jetzt ein `div`). Die
+Korrektur geht mit dem nächsten Deploy mit raus; in der Produktion steht bis
+dahin die fehlerhafte Verschachtelung. Sichtbar ist davon nichts — die Liste
+sieht richtig aus, die Meldung steht nur in der Entwicklerkonsole.
+
 ### Zusammenfassung
 - **Abnahmekriterien:** 23/24 erfüllt (eines teilweise, siehe BUG-3)
 - **Edge Cases:** 7/7

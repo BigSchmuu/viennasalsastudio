@@ -149,9 +149,22 @@ export async function beitragUmschalten(
   const { supabase, user } = await requireAdmin();
 
   if (bezahlt) {
-    const { error } = await supabase
-      .from("show_group_payments")
-      .insert({ dancer_id: dancerId, cycle_id: cycleId, marked_by: user.id });
+    // PROJ-110: Der Beitrag wird am Haken festgehalten, nicht spaeter
+    // nachgeschlagen — eine Beitragserhöhung darf keinen alten Zyklus
+    // rückwirkend verändern. Ist noch kein Beitrag hinterlegt, bleibt der
+    // Haken ohne Betrag: Die Liste gab es vor der Beitragshöhe (PROJ-108) und
+    // soll weiter funktionieren. Der Finanzüberblick nennt diese Haken.
+    const { data: einstellung } = await supabase
+      .from("show_group_settings")
+      .select("fee")
+      .maybeSingle();
+
+    const { error } = await supabase.from("show_group_payments").insert({
+      dancer_id: dancerId,
+      cycle_id: cycleId,
+      marked_by: user.id,
+      amount: einstellung?.fee ?? null,
+    });
     if (error && error.code !== NAME_DOPPELT) {
       return { error: "Der Haken konnte nicht gesetzt werden." };
     }

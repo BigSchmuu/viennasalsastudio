@@ -39,21 +39,38 @@ export async function setBounceFee(formData: FormData): Promise<ActionResult> {
   return { success: true };
 }
 
+/** PROJ-110: Erledigt ist nicht dasselbe wie bezahlt. */
+export type ErledigtArt = "bezahlt" | "abgeschrieben";
+
 /**
- * Marks an open item as handled, or reopens it.
+ * Marks an open item as paid or written off, or reopens it.
  *
  * Reversible on purpose: an irreversible tick on a money claim would turn a
  * misclick into a lost receivable.
+ *
+ * PROJ-110: Die Art entscheidet ueber eine Einnahme. Beim Betreiber kommt
+ * beides vor — bezahlt und abgeschrieben — und ohne die Unterscheidung muesste
+ * der Finanzueberblick raten. Beide Antworten waeren falsch: Entweder fehlt
+ * Geld, das wirklich kam, oder es erscheint Geld, das nie kam.
  */
-export async function setSettled(invoiceId: string, settled: boolean): Promise<ActionResult> {
+export async function setSettled(
+  invoiceId: string,
+  art: ErledigtArt | null
+): Promise<ActionResult> {
   if (!z.string().uuid().safeParse(invoiceId).success) {
     return { error: "Ungültige Rechnung" };
+  }
+  if (art !== null && art !== "bezahlt" && art !== "abgeschrieben") {
+    return { error: "Ungültige Art" };
   }
 
   const { supabase } = await requireAdmin();
   const { error } = await supabase
     .from("invoices")
-    .update({ settled_at: settled ? new Date().toISOString() : null })
+    .update({
+      settled_at: art ? new Date().toISOString() : null,
+      settled_kind: art,
+    })
     .eq("id", invoiceId)
     .not("bounced_at", "is", null);
 

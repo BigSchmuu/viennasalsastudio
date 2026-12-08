@@ -517,7 +517,9 @@ describe("PROJ-107: Die Zuordnung kommt aus den Zyklen", () => {
 
   it("zählt einen Einzug am letzten Tag des Zyklus noch dazu", async () => {
     await aufraeumen();
-    await zyklus(-20, 0);
+    // 28 Tage, heute als letzter Tag: Kürzer lässt die Längenregel aus
+    // fix(PROJ-107) keinen Zyklus mehr zu (28 bis 84 Tage).
+    await zyklus(-27, 0);
     await einzug(wienTag(0));
 
     expect(await lage()).toBe(false);

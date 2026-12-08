@@ -23,6 +23,8 @@ export type OpenItemRow = {
   gutgeschrieben: number;
   remindedAt: string | null;
   settledAt: string | null;
+  /** PROJ-110: bezahlt oder abgeschrieben. null bei Haken von vor PROJ-110. */
+  settledKind: "bezahlt" | "abgeschrieben" | null;
   hasEmail: boolean;
 };
 
@@ -185,14 +187,40 @@ export function OpenItemsList({ items, showSettled }: { items: OpenItemRow[]; sh
                   >
                     {busyId === item.id && pending ? "Wird gesendet…" : "Erinnerung senden"}
                   </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={pending}
-                    onClick={() => run(item.id, () => setSettled(item.id, !item.settledAt))}
-                  >
-                    {item.settledAt ? "Wieder öffnen" : "Erledigt"}
-                  </Button>
+                  {item.settledAt ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={pending}
+                      onClick={() => run(item.id, () => setSettled(item.id, null))}
+                    >
+                      Wieder öffnen
+                    </Button>
+                  ) : (
+                    <>
+                      {/* PROJ-110: Zwei Knöpfe, weil nur einer davon Geld
+                          bedeutet. Ein gemeinsames „Erledigt" würde den
+                          Finanzüberblick raten lassen. */}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={pending}
+                        onClick={() => run(item.id, () => setSettled(item.id, "bezahlt"))}
+                      >
+                        Bezahlt
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={pending}
+                        onClick={() =>
+                          run(item.id, () => setSettled(item.id, "abgeschrieben"))
+                        }
+                      >
+                        Abgeschrieben
+                      </Button>
+                    </>
+                  )}
                 </TableCell>
               </TableRow>
             ))}
