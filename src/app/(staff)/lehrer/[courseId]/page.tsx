@@ -16,7 +16,13 @@ import type { RosterRow } from "@/lib/actions/teacher/staffel-laden";
 import { heuteInWien, heuteAlsDatumInWien } from "@/lib/constants/zeitzone";
 import { Lehrmaterial, type Lektion } from "@/components/teacher/lehrmaterial";
 import { BarzahlerListe, type BarzahlerAnsicht } from "@/components/teacher/barzahler-liste";
-import { ladeBarzahler, ladeKandidaten, type Kandidat } from "@/lib/barzahlungen/laden";
+import {
+  ladeBarzahler,
+  ladeKandidaten,
+  ladeZahlungsstand,
+  type Kandidat,
+} from "@/lib/barzahlungen/laden";
+import type { Zahlungsstand, Zyklusfenster } from "@/lib/barzahlungen/vermerk";
 import { ladeFerien, kurszeitraum } from "@/lib/scheduling/ferien";
 
 /**
@@ -215,6 +221,25 @@ export default async function TeacherCoursePage({ params }: { params: Promise<{ 
     console.error("Lehrerseite: Barzahler", fehler);
   }
 
+  // PROJ-109: Zahlungsart und Zyklusstand je Teilnehmer — daraus entstehen die
+  // zwei Blöcke der Anwesenheitsliste und die Vermerke.
+  //
+  // Scheitert das, wird die Liste **ohne** Vermerke gezeigt und sagt das
+  // ausdrücklich. Stillschweigend keine Vermerke anzuzeigen wäre die
+  // gefährlichere Variante: Eine Liste ohne Vermerke sieht aus, als hätten alle
+  // bezahlt.
+  let staende: Zahlungsstand[] = [];
+  let fenster: Zyklusfenster = { von: null, bis: null, vorherVon: null, vorherBis: null };
+  let standFehler = false;
+  try {
+    const daten = await ladeZahlungsstand(supabase, courseId);
+    staende = daten.staende;
+    fenster = daten.fenster;
+  } catch (fehler) {
+    console.error("Lehrerseite: Zahlungsstand", fehler);
+    standFehler = true;
+  }
+
   return (
     <div className="max-w-6xl mx-auto px-4 py-10 space-y-6">
       <Button variant="link" className="px-0" asChild>
@@ -252,6 +277,9 @@ export default async function TeacherCoursePage({ params }: { params: Promise<{ 
           // steht anderswo auf einer anderen Zeitzone, und davon hängt ab,
           // welcher Termin vorausgewählt ist.
           heute={heuteInWien()}
+          staende={staende}
+          fenster={fenster}
+          standFehler={standFehler}
         />
       )}
 

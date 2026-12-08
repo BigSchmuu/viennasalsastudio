@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Check, X, FileText, Cake } from "lucide-react";
 import { markAttendance } from "@/lib/actions/teacher/attendance";
 import { ladeStaffel } from "@/lib/actions/teacher/staffel-laden";
@@ -23,6 +25,14 @@ import {
   gueltigerTermin,
   teileZeilen,
 } from "@/lib/teacher/einmal-gaeste";
+import {
+  standJeKunde,
+  teileNachZahlungsart,
+  type Zahlungsstand,
+  type Zyklusfenster,
+} from "@/lib/barzahlungen/vermerk";
+import { Zahlungsvermerk } from "@/components/teacher/zahlungsvermerk";
+import { HoertAuf } from "@/components/teacher/hoert-auf";
 import { KundenLink } from "@/components/admin/customers/kunden-link";
 
 export type MatrixCell = {
@@ -71,6 +81,9 @@ export function AttendanceMatrix({
   roleQueryEnabled,
   roleByCustomer,
   heute,
+  staende,
+  fenster,
+  standFehler,
 }: {
   courseId: string;
   /**
@@ -92,10 +105,29 @@ export function AttendanceMatrix({
    * (PROJ-74). Danach entscheidet sich, welcher Termin vorausgewählt ist.
    */
   heute: string;
+  /**
+   * PROJ-109: Je Abo dieses Kurses — zahlt bar ja/nein und der Stand in den
+   * beiden letzten gemeinsamen Zyklen. Daraus entstehen die zwei Blöcke und
+   * die Vermerke.
+   */
+  staende: Zahlungsstand[];
+  /** Die Zeiträume, in denen gerechnet wurde. `bis: null` heißt: kein Zyklus eingetragen. */
+  fenster: Zyklusfenster;
+  /**
+   * Das Laden der Zahlungsstände ist gescheitert. Dann **keine** Vermerke und
+   * **keine** Blöcke: Eine Liste ohne Vermerke sieht aus wie „alle haben
+   * bezahlt", und das wäre die gefährlichere Lüge als ein Fehlertext.
+   */
+  standFehler: boolean;
 }) {
+  const router = useRouter();
   const [columns, setColumns] = useState(initialColumns);
   const [rows, setRows] = useState(initialRows);
   const [error, setError] = useState<string | null>(null);
+  // PROJ-109: Was das Austragen bewirkt hat. Eigener Zustand und nicht der
+  // Fehlerkasten: Es ist eine Erfolgsmeldung, und sie nennt Folgen, die sich
+  // nicht zurücknehmen lassen.
+  const [hinweis, setHinweis] = useState<string | null>(null);
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [noteDate, setNoteDate] = useState<string | null>(null);
@@ -227,6 +259,52 @@ export function AttendanceMatrix({
   // lib/teacher/einmal-gaeste.ts.
   const { kursteilnehmer } = teileZeilen(rows);
   const sortedRows = [...kursteilnehmer].sort((a, b) => a.fullName.localeCompare(b.fullName, "de"));
+
+  // PROJ-109: Die zwei Blöcke. Je Kunde ein Stand — ein Mensch kann seit
+  // PROJ-88 mehrere Abos haben, die Liste hat je Name eine Zeile.
+  const staendeNachKunde = standJeKunde(standFehler ? [] : staende);
+  const aufteilung = teileNachZahlungsart(sortedRows, staendeNachKunde);
+  /**
+   * Beschriftet wird nur, wenn es etwas zu trennen gibt.
+   *
+   * Hat der Kurs ausschließlich Lastschriftkunden, sieht die Liste aus wie
+   * bisher — eine Überschrift „Lastschrift" über allen und eine leere
+   * „Barzahler" wären zwei Zeilen Lärm für eine Information, die niemand
+   * braucht. Umgekehrt ist „Barzahler" auch dann die Mühe wert, wenn alle bar
+   * zahlen: Dann weiß die Lehrkraft, dass sie bei allen kassiert.
+   */
+  const zeigeBloecke = aufteilung.barzahler.length > 0;
+  const bloecke: { titel: string; hinweis?: string; zeilen: MatrixRow[]; bar: boolean }[] =
+    zeigeBloecke
+      ? [
+          { titel: "Lastschrift", zeilen: aufteilung.lastschrift, bar: false },
+          { titel: "Barzahler", zeilen: aufteilung.barzahler, bar: true },
+          {
+            // Wer kein laufendes Abo hat, zahlt weder per Lastschrift noch bar
+            // — ihn in einen der Blöcke zu stecken, wäre eine Behauptung über
+            // sein Geld. Er bleibt in der Liste, weil seine Anwesenheit zählt.
+            titel: "Ohne laufendes Abo",
+            hinweis: "Zahlungsart unbekannt — kein aktives Abo für diesen Kurs.",
+            zeilen: aufteilung.ohneAbo,
+            bar: false,
+          },
+        ].filter((b) => b.zeilen.length > 0)
+      : [{ titel: "", zeilen: sortedRows, bar: false }];
+
+  /**
+   * Ein ausgetragener Mensch verlässt die Liste sofort.
+   *
+   * Dazu `router.refresh()`: Sein Kursplatz ist beendet, vielleicht ist jemand
+   * von der Warteliste nachgerückt, und die Barzahler-Liste darunter hat sich
+   * geändert. Das Entfernen hier ist nur, damit die Zeile nicht noch einen
+   * Augenblick dasteht, nachdem die Meldung sagt, dass sie weg ist.
+   */
+  function handleAusgetragen(customerId: string, meldung: string) {
+    setRows((prev) => prev.filter((r) => r.customerId !== customerId));
+    setError(null);
+    setHinweis(meldung);
+    router.refresh();
+  }
   const activeColumn = columns.find((c) => c.date === noteDate) ?? null;
   const einmalGaeste = gewaehlterTermin ? einmalGaesteAm(rows, gewaehlterTermin) : [];
   // PROJ-89: „Sind alle da?“ — gerechnet im Browser aus den Zeilen, die schon
@@ -276,6 +354,44 @@ export function AttendanceMatrix({
         </Alert>
       )}
 
+      {hinweis && (
+        <Alert aria-live="polite">
+          <AlertDescription>{hinweis}</AlertDescription>
+        </Alert>
+      )}
+
+      {/* PROJ-109: Lieber ein Fehlertext als eine Liste ohne Vermerke — die
+          sähe aus, als hätten alle bezahlt. */}
+      {standFehler && (
+        <Alert variant="destructive">
+          <AlertDescription>
+            Der Zahlungsstand konnte nicht geladen werden. Die Liste zeigt deshalb keine
+            Barzahler-Vermerke — bitte die Seite neu laden.
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {/* PROJ-109, Edge Case „Zyklus ohne Zeile": Die Seite rät nicht. Sie sagt,
+          woran gerechnet wurde, und wer es ändern kann, kommt von hier aus
+          hin. Für eine Lehrkraft ist der Weg dorthin gesperrt — dann steht hier
+          der Satz ohne Link, statt sie in eine verschlossene Tür zu schicken. */}
+      {!standFehler && zeigeBloecke && fenster.bis === null && (
+        <Alert>
+          <AlertDescription>
+            Für heute ist kein Zahlungszyklus eingetragen. Die Vermerke zeigen den Stand seit
+            dem letzten Abschluss.
+            {isAdmin && (
+              <>
+                {" "}
+                <Link href="/admin/zyklen" className="underline">
+                  Zyklen verwalten
+                </Link>
+              </>
+            )}
+          </AlertDescription>
+        </Alert>
+      )}
+
       {/* PROJ-72: Gezeigt wird die laufende Staffel. Was davor und danach liegt,
           holt der Lehrer auf Klick — in beide Richtungen, solange der
           Staffelplan noch etwas hergibt. */}
@@ -321,7 +437,10 @@ export function AttendanceMatrix({
       )}
 
       <div className="rounded-md border">
-        <Table>
+        {/* Benannt, weil auf dieser Seite zwei Tabellen stehen — diese und die
+            Barzahler-Liste darunter. Ohne Namen sind sie weder für einen
+            Screenreader noch für eine Prüfung auseinanderzuhalten. */}
+        <Table aria-label="Anwesenheitsliste">
           <TableHeader>
             <TableRow>
               <TableHead className="sticky left-0 z-20 bg-background min-w-[160px]">Kursteilnehmer</TableHead>
@@ -381,9 +500,41 @@ export function AttendanceMatrix({
                 </TableCell>
               </TableRow>
             ) : (
-              sortedRows.map((row) => (
+              bloecke.flatMap((block) => [
+                // PROJ-109: Die Blocküberschrift ist eine Zeile **derselben**
+                // Tabelle, keine zweite Liste. Das Abhaken bleibt damit an
+                // einer Stelle, und die Spalten stehen in beiden Blöcken
+                // untereinander.
+                ...(block.titel
+                  ? [
+                      <TableRow key={`kopf:${block.titel}`} className="hover:bg-transparent">
+                        <TableCell
+                          colSpan={columns.length + 1}
+                          className="sticky left-0 bg-muted/50 py-2"
+                        >
+                          <p className="text-xs font-semibold uppercase tracking-wide">
+                            {block.titel}{" "}
+                            <span className="font-normal text-muted-foreground tabular-nums">
+                              ({block.zeilen.length})
+                            </span>
+                          </p>
+                          {block.hinweis && (
+                            <p className="text-xs font-normal normal-case text-muted-foreground">
+                              {block.hinweis}
+                            </p>
+                          )}
+                        </TableCell>
+                      </TableRow>,
+                    ]
+                  : []),
+                ...block.zeilen.map((row) => {
+                  // PROJ-109: Der Vermerk und „Hört auf" hängen am Abo, nicht
+                  // am Namen — ohne Stand gibt es beides nicht.
+                  const zahlung = block.bar ? staendeNachKunde.get(row.customerId) : undefined;
+                  return (
                 <TableRow key={row.customerId}>
                   <TableCell className="sticky left-0 z-10 bg-background font-medium whitespace-nowrap">
+                    <div className="flex flex-col gap-1">
                     <div className="flex items-center gap-2">
                       {isAdmin ? (
                         <KundenLink kundeId={row.customerId}>
@@ -417,6 +568,24 @@ export function AttendanceMatrix({
                           Nicht gespeichert
                         </Badge>
                       )}
+                      {zahlung && (
+                        <HoertAuf
+                          courseId={courseId}
+                          kundeName={row.fullName}
+                          stand={zahlung}
+                          onAusgetragen={(meldung) => handleAusgetragen(row.customerId, meldung)}
+                          onFehler={(text) => {
+                            setHinweis(null);
+                            setError(text);
+                          }}
+                        />
+                      )}
+                    </div>
+                    {/* Unter dem Namen und nicht daneben: Die Namensspalte
+                        steht fest am linken Rand, und auf dem Telefon wäre
+                        eine zweite Angabe in derselben Zeile das Ende der
+                        Lesbarkeit. */}
+                    {zahlung && <Zahlungsvermerk stand={zahlung} />}
                     </div>
                   </TableCell>
                   {columns.map((col) => {
@@ -435,7 +604,9 @@ export function AttendanceMatrix({
                     );
                   })}
                 </TableRow>
-              ))
+                  );
+                }),
+              ])
             )}
           </TableBody>
         </Table>

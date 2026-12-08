@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/types";
 import { eintragsZeilen, type Eintrag, type EintragsZeile } from "@/lib/barzahlungen/offen";
+import type { Zahlungsstand, Zyklusfenster } from "@/lib/barzahlungen/vermerk";
 
 type Client = SupabaseClient<Database>;
 
@@ -97,6 +98,69 @@ export async function ladeKandidaten(supabase: Client, courseId: string): Promis
     preis: k.price === null ? null : Number(k.price),
     vorigerBetrag: k.voriger_betrag === null ? null : Number(k.voriger_betrag),
   }));
+}
+
+/** Was die Anwesenheitsliste über Geld braucht (PROJ-109). */
+export type ZahlungsstandDaten = {
+  staende: Zahlungsstand[];
+  fenster: Zyklusfenster;
+};
+
+/**
+ * Der Zahlungsstand der Kursteilnehmer (PROJ-109).
+ *
+ * Über die Datenbankfunktion, weil die Lehrkraft `sepa_mandates` nicht lesen
+ * darf — dort stehen IBANs. Heraus kommt nur das Ja/Nein „hat je ein Mandat
+ * erteilt", das der Betreiber dafür freigegeben hat.
+ *
+ * Alles in **einer** Antwort: Wer bar zahlt, was er schuldet und wie der Zyklus
+ * steht, kommen aus derselben Abfrage. Drei getrennte könnten einander
+ * widersprechen — und eine halbe Wahrheit über Geld ist schlimmer als keine.
+ *
+ * Ein Lesefehler wirft. Eine leere Liste sähe aus wie „alle haben bezahlt", und
+ * das ist der eine Satz, den diese Seite nie versehentlich sagen darf.
+ */
+export async function ladeZahlungsstand(
+  supabase: Client,
+  courseId: string
+): Promise<ZahlungsstandDaten> {
+  const { data, error } = await supabase.rpc("get_course_payment_state", {
+    p_course_id: courseId,
+  });
+
+  if (error) {
+    console.error("Zahlungsstand nicht lesbar", courseId, error);
+    throw new Error("Der Zahlungsstand konnte nicht geladen werden");
+  }
+
+  const zeilen = data ?? [];
+
+  const staende: Zahlungsstand[] = zeilen.map((z) => ({
+    kundeId: z.customer_id,
+    aboId: z.subscription_id,
+    zahltBar: z.zahlt_bar,
+    istFlatrate: z.ist_flatrate,
+    hatEintrag: z.hat_eintrag,
+    betrag: z.betrag === null ? null : Number(z.betrag),
+    bezahlt: z.bezahlt === null ? null : Number(z.bezahlt),
+    betragVorher: z.betrag_vorher === null ? null : Number(z.betrag_vorher),
+    bezahltVorher: z.bezahlt_vorher === null ? null : Number(z.bezahlt_vorher),
+  }));
+
+  // Die Zeiträume stehen an jeder Zeile gleich — die Funktion rechnet sie
+  // einmal und gibt sie mit. Ohne Teilnehmer gibt es keine Zeile und damit
+  // auch keinen Zeitraum; dann ist `bis` null und die Seite sagt dasselbe wie
+  // bei einem fehlenden Zyklus. Das ist harmlos, weil ohne Teilnehmer auch
+  // kein Vermerk anzuzeigen wäre.
+  const erste = zeilen[0];
+  const fenster: Zyklusfenster = {
+    von: erste?.zyklus_von ?? null,
+    bis: erste?.zyklus_bis ?? null,
+    vorherVon: erste?.vorher_von ?? null,
+    vorherBis: erste?.vorher_bis ?? null,
+  };
+
+  return { staende, fenster };
 }
 
 /** Eine Zeile des Archivs — eine Abschrift aus einem abgeschlossenen Zyklus. */

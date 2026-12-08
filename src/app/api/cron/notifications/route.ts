@@ -6,6 +6,7 @@ import { fuehreStudentenpreisLaufDurch } from "@/lib/subscriptions/studentenprei
 import { vollzieheFaelligeUmwandlungen } from "@/lib/courses/umwandlungen";
 import { ergaenzeSerienTermine } from "@/lib/events/termine-nachlegen";
 import { raeumeVerwaisteBilder } from "@/lib/events/bilder-aufraeumen";
+import { zieheBarzyklenNach } from "@/lib/barzahlungen/nachziehen";
 import { fuehreSchrittAus, laufSammler } from "@/lib/cron/schritt";
 import { laufArt } from "@/lib/cron/laufart";
 
@@ -144,9 +145,32 @@ export async function GET(request: NextRequest) {
         )
       );
 
+  // PROJ-109: Das Barzahler-Archiv nachziehen. Seit die Barzahler im
+  // gemeinsamen Zyklus laufen, schliesst niemand mehr von Hand ab -- der
+  // Zyklus endet an seinem Datum, und die Abschrift der Liste muss trotzdem
+  // entstehen.
+  //
+  // Nur im Morgenlauf: Ein Zyklus endet an einem Tag, nicht an einer Stunde.
+  // Der Schritt ist idempotent und holt versaeumte Tage nach, ein ausgefallener
+  // Lauf kostet also nur Zeit.
+  const barzyklen = isEveningRun
+    ? { barzyklen: 0 }
+    : lauf.nimm(
+        await fuehreSchrittAus("barzyklen", { barzyklen: 0 }, () => zieheBarzyklenNach(service))
+      );
+
   const drained = lauf.nimm(await fuehreSchrittAus("warteschlange", { processed: 0 }, () => drainPendingQueue(service)));
 
-  const ergebnis = { ...checks, ...vollzug, ...umwandlung, ...serien, ...bilder, ...studentenpreis, ...drained };
+  const ergebnis = {
+    ...checks,
+    ...vollzug,
+    ...umwandlung,
+    ...serien,
+    ...bilder,
+    ...studentenpreis,
+    ...barzyklen,
+    ...drained,
+  };
 
   // Ein halb gelungener Lauf darf nicht wie ein gelungener aussehen: Vercel
   // zeigt in der Cron-Uebersicht nur den Statuscode.

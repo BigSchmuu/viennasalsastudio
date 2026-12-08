@@ -1,6 +1,6 @@
 # PROJ-109: Barzahler im gemeinsamen Zyklus — getrennter Block, Zahlungsvermerk, Austragen
 
-## Status: Architected
+## Status: Approved
 **Created:** 2026-12-08
 **Last Updated:** 2026-12-08
 
@@ -151,9 +151,10 @@ seit zwei Zyklen nichts gezahlt hat.
 ## Open Questions
 
 - [ ] Soll der Betreiber einen Hinweis bekommen, wenn eine **Lehrkraft** jemanden ausgetragen hat? Vorschlag: ja, als Benachrichtigung — ein beendeter Platz und eine verschickte Wartelisten-Zusage sind Vorgänge, die der Betreiber nachvollziehen können sollte. Achtung: `notification_queue.event_type` hat eine CHECK-Liste, eine neue Art braucht eine Migration, sonst scheitert das Einreihen lautlos.
-- [ ] Wie lautet der Zwei-Zyklen-Vermerk im Wortlaut? Vorschlag: „offen: 2 Zyklen" — neutral genug, dass eine Lehrkraft es vor dem Kunden vorlesen könnte. Zu klären, weil der Bildschirm am Kursabend mitgelesen wird.
-- [ ] Was passiert mit dem Betrag beim Zyklusübergang, wenn der Abo-Preis sich inzwischen geändert hat? Vorschlag: der eingetragene Betrag wird übernommen, nicht der Abo-Preis — „lieber von Hand als abgeleitet". Der Betreiber korrigiert, wo es nötig ist.
-- [ ] Bleibt ein „Zurücknehmen" für einen Zyklusübergang? Vorschlag: nein; Korrekturen laufen über die Einträge, nicht über den Zyklus.
+- [x] Wie lautet der Zwei-Zyklen-Vermerk im Wortlaut? → **„offen: 2 Zyklen"**, umgesetzt in `src/lib/barzahlungen/vermerk.ts`. Der Wortlaut steht an genau einer Stelle (`vermerkText`) und ist in `/frontend` noch ohne Folgen zu ändern (2026-12-08).
+- [x] Was passiert mit dem Betrag beim Zyklusübergang, wenn der Abo-Preis sich inzwischen geändert hat? → **Die Frage löst sich auf:** Beim Übergang wird am Stammsatz nichts geschrieben. Der eingetragene Betrag bleibt einfach stehen; der Abo-Preis kommt nie vor. Der Betreiber ändert den Betrag, wo er ihn ändern will (2026-12-08).
+- [x] Bleibt ein „Zurücknehmen" für einen Zyklusübergang? → **Nein.** `undo_cash_cycle` weist ab, sobald für den Zeitraum ein gemeinsamer Zyklus gilt. Korrekturen laufen über die Einträge (2026-12-08).
+- [x] **Aus dem Bauen:** Ein Barzahler mit **kursgebundenem** Abo hat keinen Kursplatz neben dem Abo — der Platz **ist** das Abo. → **Umgesetzt wie vorgeschlagen:** Bei einem Kursabo **eine** Schaltfläche („Austragen — Abo endet heute") mit dem Satz „Das Abo endet damit heute: Bei einem Kursabo ist der Kursplatz das Abo."; die Wahl zwischen „Nur diesen Kurs" und „Hört ganz auf" erscheint nur bei Flatrate und Pass. Der Wortlaut steht in `src/lib/barzahlungen/austragen.ts` und ist dort geprüft (2026-12-08).
 
 ## Decision Log
 
@@ -180,10 +181,21 @@ seit zwei Zyklen nichts gezahlt hat.
 | Die Anzeige rechnet aus Zahltagen, das Archiv schreibt nachlaufend | Der Vermerk hängt damit **nicht** daran, dass ein nächtlicher Lauf durchgelaufen ist. Ein verspäteter Lauf kann keinen falschen Vermerk erzeugen — er holt nur die Buchhaltung nach | 2026-12-08 |
 | Das Barzahler-Archiv bekommt seine Zyklen künftig von den gemeinsamen Zyklen | Die vorhandene Archivansicht bleibt dadurch unverändert brauchbar, und die alten Archivzeilen bleiben gültig. Nur die Entstehung wechselt: von Hand → automatisch | 2026-12-08 |
 | Kein Schreiben beim Zyklusübergang am Stammsatz | Der Eintrag bleibt stehen, nur die Zahlungen eines anderen Zeitraums zählen. Damit entfällt der ganze Übergabe-Schreibvorgang samt seiner Fehlerfälle | 2026-12-08 |
-| „Hört auf": Eintrag und Platz in **einem** Vorgang, das Nachrücken danach | Ein halb vollzogener Austritt wäre der schlimmste Zustand. Das Nachrücken läuft danach getrennt, damit ein Fehler dort den Austritt nicht zurückdreht | 2026-12-08 |
+| „Hört auf": Eintrag, Platz **und** Nachrücken in einem Vorgang | Ein halb vollzogener Austritt wäre der schlimmste Zustand. Das Nachrücken war im Entwurf getrennt vorgesehen; beim Bauen zeigte sich, dass `admin_remove_course_membership` (PROJ-50) es im selben Vorgang koppelt. Zwei Antworten auf „was passiert, wenn ein Platz frei wird" wären schlimmer als die gewonnene Trennung — also dem Hausmuster gefolgt | 2026-12-08 |
+| Bei einem kursgebundenen Abo endet das Abo **heute** | Der Kursplatz ist dort nicht neben dem Abo, er **ist** das Abo (`course_members` führt es, solange es aktiv ist). Den Platz zu beenden und das Abo stehen zu lassen, ist kein Zustand, den es gibt. Das kostet nichts: Wer kein Mandat hat, hat keinen Einzug, der noch laufen könnte | 2026-12-08 |
+| Austragen läuft mit dem Zugang der Lehrkraft, nicht mit dem Dienstschlüssel | Abweichung von der ursprünglichen technischen Anforderung, und zwar in Richtung strenger: Mit dem Dienstschlüssel wäre `auth.uid()` leer und `is_course_teacher(...)` in der Datenbank wirkungslos — der Zaun sähe dann nur noch wie einer aus. Die Funktion ist `security definer` und schreibt trotzdem | 2026-12-08 |
+| `betrag_vorher` kommt allein aus dem Archiv, ohne Rückfall auf den heutigen Betrag | Was im vorigen Zyklus geschuldet wurde, weiß nur die Abschrift. Ein Rückfall auf `amount_due` würde jemandem, der erst in diesem Zyklus eingetragen wurde, eine Schuld aus einem Zyklus andichten, in dem er nicht auf der Liste stand. Preis: Nach einem Zyklusende kann der Zwei-Zyklen-Vermerk einen Tag auf den nächtlichen Lauf warten | 2026-12-08 |
+| `close_cash_cycle`/`undo_cash_cycle` bleiben stehen und weisen ab | Nicht gelöscht, weil sie in Migrationen und in `types.ts` stehen und außerhalb der gemeinsamen Zyklen (Zeit vor dem 30.11.2026, Lücken, Testdatenbank) weiter richtig arbeiten — dieselbe Behandlung wie `next_cycle_end` in PROJ-96. Wo ein gemeinsamer Zyklus gilt, wären sie aber schädlich und nicht nur nutzlos: Das Abschließen **entfernt** bezahlte Einträge | 2026-12-08 |
+| Ein Kern ohne Rechteprüfung für `abo_kuendigungsfenster` | Die Lehrkraft braucht beim Austragen das Wirksamkeitsdatum einer Kündigung; die vorhandene Funktion prüft „eigenes Abo oder Verwaltung" und scheitert mit ihren Rechten. Genau die Lage, für die PROJ-50 `promote_waitlist_internal` von `promote_waitlist_for_course` getrennt hat. Die Rechnung ist wortgleich übernommen | 2026-12-08 |
 | „Hört ganz auf" läuft über den gewohnten Kündigungsweg | Nur so stimmen Kündigungsüberblick und Kündigungsgrund (PROJ-79/80). Wirkung zum Ende des laufenden Zyklus, wie in PROJ-107 entschieden — während der Kursplatz heute endet | 2026-12-08 |
 | Eigene, enge Aktion mit Dienstschlüssel für die Lehrkraft | Eine Lehrkraft darf keine Abos schreiben. Dasselbe Muster wie `legeBarzahlerAn` (PROJ-82): Dienstschlüssel, und die Rechteprüfung steht in der Aktion **und** in der Datenbank | 2026-12-08 |
 | Die Rückfrage warnt, wenn für den laufenden Zyklus schon gezahlt wurde | Wer bezahlt hat, darf die restlichen Wochen kommen. Ein Hinweis, keine Sperre — die Lehrkraft entscheidet | 2026-12-08 |
+| Die Blocküberschriften sind Zeilen **derselben** Tabelle | Zwei `<table>` hätten zwei Spaltenbreiten und zwei Scrollstände — die Termine standen in den Blöcken nicht untereinander. Das Abhaken bleibt so an einer Stelle, wie es die Produktentscheidung verlangt | 2026-12-08 |
+| Beschriftet wird nur, wenn der Barzahler-Block etwas enthält | Bei einem reinen Lastschriftkurs wären „Lastschrift" und eine leere „Barzahler"-Überschrift zwei Zeilen Lärm. Umgekehrt ist „Barzahler" auch dann die Mühe wert, wenn alle bar zahlen — dann weiß die Lehrkraft, dass sie bei allen kassiert | 2026-12-08 |
+| Ein dritter Block „Ohne laufendes Abo" | `teileNachZahlungsart` lässt Teilnehmer ohne aktives Abo übrig (jemand von Hand hinzugefügt, ein ausgelaufenes Abo mit Anwesenheiten in dieser Staffel). Sie in einen der beiden Blöcke zu stecken wäre eine Behauptung über ihr Geld; sie weglassen hieße, eine Zeile aus der Anwesenheitsliste zu verlieren. Also eigener Block, nur wenn er etwas enthält | 2026-12-08 |
+| „Hört auf" liegt hinter einem Menü, nicht an der Zeile | Diese Seite wird am Kursabend auf dem Telefon bedient. Eine Fehlberührung wäre sonst einen Klick von einem beendeten Kursplatz und einer unwiderruflichen Wartelisten-Zusage entfernt. Das Menü macht den Fehlgriff folgenlos | 2026-12-08 |
+| Vermerk unter dem Namen, nicht daneben | Die Namensspalte steht fest am linken Rand und ist schmal. Eine zweite Angabe in derselben Zeile wäre auf dem Telefon das Ende der Lesbarkeit | 2026-12-08 |
+| Bei fehlendem Zyklus sagt die Seite es und zeigt die Vermerke trotzdem | Der Rückfall auf PROJ-98 ist eine Festlegung, kein Raten — die Vermerke sind also richtig, nur auf einen anderen Zeitraum bezogen. Sie zu verstecken nähme der Lehrkraft die Arbeitsgrundlage. Der Link auf `/admin/zyklen` erscheint nur der Verwaltung: Für eine Lehrkraft wäre er eine verschlossene Tür | 2026-12-08 |
 
 ---
 <!-- Sections below are added by subsequent skills -->
@@ -262,9 +274,11 @@ scheitern, und der Zustand danach muss erklärbar bleiben.
 
 1. **Eintrag und Kursplatz** enden zusammen, in einem Vorgang. Ein halber
    Austritt — Betrag weg, Platz noch da — wäre der schlechteste Ausgang.
-2. **Das Nachrücken** der Warteliste folgt danach und getrennt. Scheitert es,
-   ist der Mensch trotzdem ausgetragen; der Platz bleibt eben frei, bis es
-   wieder läuft.
+2. **Das Nachrücken** der Warteliste folgt im selben Vorgang. *(Beim Bauen
+   geändert: Der Entwurf wollte es getrennt, damit ein Fehler dort den Austritt
+   nicht zurückdreht. Im Projekt koppelt `admin_remove_course_membership` beides
+   seit PROJ-50 — zwei verschiedene Antworten auf „was passiert, wenn ein Platz
+   frei wird" wären der größere Schaden.)*
 3. **„Hört ganz auf"** beendet zusätzlich das Abo, und zwar über den gewohnten
    Kündigungsweg, damit Kündigungsüberblick und Kündigungsgrund stimmen. Die
    Kündigung wirkt zum Ende des laufenden Zyklus; der Kursplatz endet heute.
@@ -273,8 +287,282 @@ scheitern, und der Zustand danach muss erklärbar bleiben.
 
 Keine.
 
+## Umsetzung: Backend
+
+_Gebaut am 2026-12-08. Die Oberfläche folgt in `/frontend`._
+
+### Die Migration
+
+`supabase/migrations/20261208120000_proj109_barzahler_gemeinsame_zyklen.sql`
+
+**Eingespielt am 2026-12-08 in Test und Produktion** — Schemaänderungen laufen
+über den Betreiber (CLAUDE.md).
+
+Der ganze Umstieg hängt an **zwei** Funktionen. PROJ-98 hatte die Grenze
+zwischen „vorher" und „jetzt" absichtlich in `letztes_barzyklus_ende()` und
+`laufender_barzyklus_beginn()` zusammengezogen. Diese Migration löst die Wette
+ein: Beide lesen ab hier `billing_cycles`, und jede Lesestelle darunter —
+`get_course_cash_payers`, `get_course_cash_candidates`, die
+Verwaltungsübersicht, das Archiv — folgt ohne eine einzige Änderung.
+
+| Teil | Was |
+|---|---|
+| `letztes_barzyklus_ende()` | `GREATEST` über den jüngsten **vergangenen** `billing_cycles`-Eintrag und den jüngsten `cash_cycles`-Eintrag |
+| `laufender_barzyklus_beginn()` | Der Beginn des Zyklus, in dem heute liegt — sonst der Rückfall aus PROJ-98 |
+| `laufender_barzyklus_ende()` | **neu**; `null` heißt „für heute ist kein Zyklus eingetragen" |
+| `abo_kuendigungsfenster_intern()` | Der Kern ohne Rechteprüfung, damit die Lehrkraft beim Austragen das Kündigungsdatum bekommt |
+| `get_course_payment_state(kurs)` | Die Lesestelle der Anwesenheitsliste: zahlt bar ja/nein, Stand im laufenden und im vorigen Zyklus. Ohne Namen |
+| `barzyklen_nachziehen()` | Das Archiv nachlaufend, idempotent, entfernt keinen Eintrag |
+| `barzahler_austragen(kurs, abo, ganz)` | Kursplatz und Eintrag in einem Vorgang, Warteliste rückt nach |
+| `close_cash_cycle` / `undo_cash_cycle` | Weisen ab, wo ein gemeinsamer Zyklus gilt |
+| `get_cash_cycles()` | `kann_zurueck` ist dort falsch — eine Schaltfläche, die immer scheitert, ist schlimmer als keine |
+
+**Der Rückfall ist Absicht und kein Restbestand.** Liegt heute in keinem
+eingetragenen Zyklus, gilt die Rechnung aus PROJ-98 wortgleich weiter. Das
+deckt die Zeit vor dem 30.11.2026, jede bewusst gelassene Lücke — und die
+Testdatenbank, in der absichtlich kein Zyklus steht. Nachgesehen am 2026-12-08:
+dort ist `billing_cycles` leer, `laufender_barzyklus_beginn()` gibt `null`, und
+genau das tat es vorher auch. Die vorhandene Prüfsuite verschiebt sich dadurch
+nicht.
+
+### Was dazukam
+
+| Datei | Was |
+|---|---|
+| `src/lib/barzahlungen/vermerk.ts` | Die Ableitung des Vermerks — vier Zustände, als reine Funktionen |
+| `src/lib/barzahlungen/vermerk.test.ts` | 11 Prüfungen dazu, grün |
+| `src/lib/barzahlungen/laden.ts` | `ladeZahlungsstand` — wirft bei einem Lesefehler |
+| `src/lib/barzahlungen/nachziehen.ts` | Der Cron-Schritt |
+| `src/lib/actions/teacher/barzahlung.ts` | `trageBarzahlerAus` |
+| `src/app/api/cron/notifications/route.ts` | Schritt `barzyklen` im Morgenlauf |
+| `src/lib/supabase/types.ts` | Drei Funktionen von Hand nachgetragen |
+| `tests/PROJ-109-...-db.test.ts` | 27 Datenbankprüfungen, grün |
+| `src/app/api/cron/notifications/route.test.ts` | Der neue Schritt mitgeprüft — 13 Prüfungen, grün |
+
+### Drei Dinge, die beim Bauen anders aussahen als im Entwurf
+
+1. **Ein kursgebundenes Abo hat keinen Kursplatz — es *ist* der Kursplatz.**
+   `course_members` führt ein Kursabo, solange es aktiv ist. „Platz beenden,
+   Abo stehen lassen" ist damit kein Zustand, den es gibt. Für den häufigen
+   Barzahler fallen „nur diesen Kurs" und „hört ganz auf" deshalb zusammen, und
+   sein Abo endet **heute**. Die Rückfrage muss das sagen; als offene Frage
+   notiert, zu entscheiden in `/frontend`.
+2. **Das Nachrücken läuft im selben Vorgang**, nicht danach — dem Hausmuster
+   aus PROJ-50 gefolgt (siehe Technische Entscheidungen).
+3. **Austragen schreibt mit dem Zugang der Lehrkraft**, nicht mit dem
+   Dienstschlüssel. Strenger als die ursprüngliche Anforderung: Mit dem
+   Dienstschlüssel wäre die Prüfung in der Datenbank wirkungslos.
+
+### Was der Betreiber einspielen muss
+
+Die Migration in den Supabase-SQL-Editor — **Test und Produktion**.
+**Eingespielt am 2026-12-08** (beide Datenbanken, vom Betreiber bestätigt).
+
+- In der **Produktion** gilt sie sofort, weil dort der Zyklus 30.11.2026 –
+  10.01.2027 eingetragen ist: Der laufende Barzyklus beginnt ab dann am 30.11.,
+  und das Abschließen von Hand wird abgewiesen.
+- In der **Testdatenbank** ändert sie nichts am Verhalten, solange dort kein
+  Zyklus eingetragen ist.
+
+### Was der erste Prüflauf aufdeckte
+
+27 Datenbankprüfungen in `tests/PROJ-109-barzahler-gemeinsame-zyklen-db.test.ts`,
+sechs davon zunächst rot — beide Ursachen lagen in den Prüfungen, nicht in der
+Migration:
+
+1. **`barzyklen_nachziehen` war als Verwaltung aufgerufen** und wurde mit
+   `permission denied` abgewiesen — richtig so, die Funktion hat ihr EXECUTE
+   nur auf `service_role`. Vier der sechs roten Prüfungen hingen daran, und
+   eine fünfte war **aus demselben Grund still grün**: Ohne Fehlerprüfung gab
+   der abgewiesene Aufruf `null` zurück, und `Number(null)` ist die erwartete 0.
+   Jetzt rufen alle mit dem Dienstschlüssel, und eine neue Prüfung hält die
+   Rechtegrenze fest, statt sie der GRANT-Zeile allein zu überlassen.
+2. **Die Fixtures wuchsen nicht nach.** Einträge und Zyklen legt jede Prüfung
+   selbst an, Abos und Kursplätze nicht — und das Austragen beendet genau die.
+   Der Flatkurs hat **einen** Platz: War er schon beendet, rückte die Warteliste
+   ins Leere; war eine nachgerückte Anfrage liegengeblieben, galt er als besetzt.
+   `stelleFixturesHer()` setzt vor jeder Prüfung Abos, Kursplatz, Warteliste,
+   Anfragen und Benachrichtigungen zurück. Dieselbe Lehre wie am 2026-11-18,
+   nur eine Ebene höher: Nicht nur Zyklen sind globaler Zustand, auch die
+   Fixtures einer Datei sind es über ihre Prüfungen hinweg.
+
+Nebenbefund, nicht von PROJ-109: Drei Prüfungen in
+`tests/PROJ-107-kuendigung-am-zyklus-db.test.ts` legten Zyklen über 7, 15 und
+21 Tage an und scheiterten an der Längenregel (28–84 Tage), die am selben Tag
+**nach** ihnen entstand — seit dem 2026-11-18 rot. Auf 28 Tage verlängert, die
+geprüfte Aussage bleibt dieselbe.
+
+## Umsetzung: Frontend
+
+_Gebaut am 2026-12-08, nach dem Einspielen der Migration._
+
+### Was die Lehrkraft jetzt sieht
+
+```
+Anwesenheitsliste                      [Tabelle, eine]
+├─ LASTSCHRIFT (7)                     ← Zeile derselben Tabelle
+│   Anna Beispiel          ○ ○ ✓ ○
+├─ BARZAHLER (3)
+│   Bea Bar            ⋯   ○ ○ ✓ ○
+│     offen: € 60,00                   ← unter dem Namen
+│   Cem Cash          ⋯   ○ ✓ ✓ ○
+│     offen: 2 Zyklen                  ← der einzige rote Vermerk
+│   Dana Drei           ⋯   ○ ○ ○ ○
+│     nichts erfasst   vorher: € 20,00
+└─ OHNE LAUFENDES ABO (1)              ← nur wenn es sie gibt
+    Eva Ehemalig            ✓ ○ ○ ○
+```
+
+Das Menü `⋯` enthält „Hört auf …". Die Rückfrage nennt je Weg seine Folgen und
+darüber, was in jedem Fall gilt — Platz endet heute, Wartelisten-Zusage ist
+unwiderruflich, Zahlungen bleiben.
+
+### Dateien
+
+| Datei | Was |
+|---|---|
+| `src/lib/barzahlungen/austragen.ts` | Der Wortlaut der Rückfrage und die Meldung danach — rein, an einer Stelle |
+| `src/lib/barzahlungen/austragen.test.ts` | 11 Prüfungen dazu, grün |
+| `src/components/teacher/zahlungsvermerk.tsx` | Der Vermerk als Abzeichen, mit der Farbstufung |
+| `src/components/teacher/hoert-auf.tsx` | Menü, Rückfrage, Aufruf der Aktion |
+| `src/components/teacher/attendance-matrix.tsx` | Die Blöcke, der Vermerk an der Zeile, die drei Hinweiskästen |
+| `src/app/(staff)/lehrer/[courseId]/page.tsx` | Lädt den Zahlungsstand, mit eigenem Fehlerzweig |
+| `tests/PROJ-109-...-zyklus.spec.ts` | 6 E2E-Prüfungen, grün in Chromium **und** Mobile Safari |
+
+### Drei Entscheidungen, die erst am Bildschirm fielen
+
+1. **Die Überschriften sind Tabellenzeilen.** Zwei `<table>` hätten zwei
+   Spaltenbreiten und zwei Scrollstände — dieselben Termine stünden in den
+   Blöcken nicht untereinander. So bleibt das Abhaken an einer Stelle, wie es
+   die Produktentscheidung verlangt.
+2. **Ein dritter Block.** `teileNachZahlungsart` lässt Teilnehmer ohne aktives
+   Abo übrig — von Hand hinzugefügte, ausgelaufene Abos mit Anwesenheiten in
+   dieser Staffel. In einen der beiden Blöcke gesteckt wären sie eine
+   Behauptung über ihr Geld; weggelassen wäre eine Zeile aus der
+   Anwesenheitsliste verschwunden. Also „Ohne laufendes Abo", und nur wenn es
+   ihn braucht.
+3. **„Hört auf" liegt hinter einem Menü.** Zwei Berührungen bis zur Rückfrage,
+   weil diese Seite am Kursabend auf dem Telefon bedient wird und eine
+   Fehlberührung sonst einen Klick von einer unwiderruflichen
+   Wartelisten-Zusage entfernt wäre.
+
+Nebenbei: Die Matrix hat ein `aria-label="Anwesenheitsliste"` bekommen. Auf der
+Seite stehen zwei Tabellen mit denselben Namen darin — ohne Namen waren sie
+weder für einen Screenreader noch für eine Prüfung auseinanderzuhalten.
+
 ## QA Test Results
-_To be added by /qa_
+
+**Geprüft:** 2026-12-08
+**Umgebung:** Testdatenbank, `npm run dev` auf Port 3100 (Playwright), Chromium + Mobile Safari
+**Prüfer:** QA (KI)
+
+### Abnahmekriterien
+
+#### Die zwei Blöcke — 6/6
+- [x] Zwei beschriftete Blöcke mit Anzahl je Block (E2E)
+- [x] Nie ein Mandat erteilt → Block „Barzahler" (E2E + Datenbank)
+- [x] Widerrufenes Mandat → Block „Lastschrift" (E2E, neu geschrieben)
+- [x] Nur Lastschriftkunden → keine leere Barzahler-Überschrift (E2E, neu geschrieben)
+- [x] Abhaken im Barzahler-Block speichert genauso — eine Anwesenheit, dieselbe Tabelle (E2E)
+- [x] Zählt für Kursgrenze und Auswertung wie jeder Teilnehmer — durch Lesen belegt: `kurs_belegung`, `course_members` und die Auswertungen sind unberührt, die Blöcke sind reine Anzeige. Die 38 Prüfungen von PROJ-13/89 und die 68 der Nachbardateien bestätigen es
+
+#### Der Zahlungsvermerk — 7/7
+- [x] Bezahlt → „bezahlt" ohne Hervorhebung (E2E)
+- [x] Teilweise offen → der offene Betrag (E2E)
+- [x] Kein Eintrag → „nichts erfasst" gedämpft, unterscheidbar (E2E)
+- [x] Zwei Zyklen ohne Zahlung → hervorgehoben, beide Zyklen genannt (E2E, neu geschrieben)
+- [x] Rest aus dem vorigen Zyklus **neben** dem laufenden Stand, nie addiert (E2E prüft ausdrücklich, dass **keine** 120 € dastehen, dazu Unit)
+- [x] Kein vorheriger Zyklus → kein Zwei-Zyklen-Vermerk (E2E + Datenbank)
+- [x] Lesefehler → die Seite sagt es und zeigt keine Vermerke (Unit in `laden.test.ts`; im Browser nicht herstellbar, ohne die Datenbank zu beschädigen)
+
+#### Der gemeinsame Zyklus — 5/5
+- [x] Neuer Zyklus → Betrag wieder fällig, nichts bezahlt, niemand verlässt die Liste (Datenbank)
+- [x] Zyklus zu Ende → vollständige Liste im Archiv (Datenbank)
+- [x] Der Zahltag entscheidet, nicht eine Spalte an der Zahlung (Datenbank)
+- [x] `/admin/barzahlungen`: kein Enddatum mehr zu wählen — **war BUG-2**, behoben und mit E2E belegt
+- [x] Tagelang unbeachtet → Übergang trotzdem vollzogen, Archiv vollständig (Datenbank)
+
+#### „Hört auf" — 5/6
+- [x] Eintrag entfernt **und** Kursplatz beendet, nicht mehr in der Liste (E2E)
+- [x] Die Rückfrage nennt beide Folgen ausdrücklich (E2E)
+- [x] Die Warteliste rückt nach (Datenbank)
+- [x] Zahlungen bleiben, Archiv unverändert (Datenbank)
+- [x] Ohne Lehrauftrag abgewiesen — in der Aktion und in der Datenbank (Datenbank). **Dabei BUG-1 gefunden**: Die Prüfung griff beim kurslosen Abo nicht weit genug
+- [ ] **Teilweise:** Wiedereintritt mit dem früheren Betrag als Vorschlag. Für Flatrate und Pass erfüllt (das Abo überlebt). Für ein **kursgebundenes** Abo nicht: Es ist beendet, der Rückkehrer bekommt ein neues, und `voriger_betrag` hängt an der Abo-Kennung → siehe BUG-3
+
+### Edge Cases — 7/7
+- [x] Flatrate und Pass: Vermerk in mehreren Kursen, Austragen beendet nur **diesen** Platz (Datenbank)
+- [x] Gast ohne Abo: in keinem der beiden Blöcke — steht in seiner eigenen Liste, und ein Teilnehmer ohne laufendes Abo bekommt den dritten Block statt einer falschen Zahlungsart
+- [x] Abo pausiert: kein Vermerk — ein pausiertes Abo steht nicht in `course_members` und damit nicht in der Liste (durch Lesen belegt)
+- [x] Mandat erst später erteilt: wandert beim nächsten Laden zur Lastschrift, Vermerk verschwindet (E2E, neu geschrieben)
+- [x] Zyklus ohne Zeile: die Seite sagt es und rät nicht; der Link auf `/admin/zyklen` nur für die Verwaltung (E2E)
+- [x] Zwei Lehrkräfte gleichzeitig: der zweite Griff meldet keinen Fehler (Datenbank)
+- [x] Austragen am letzten Tag: der Platz endet, die Forderung bleibt im Archiv (Datenbank)
+
+### Sicherheitsprüfung (Rotteam)
+- [x] Anmeldung: alle neuen Funktionen haben `EXECUTE` von `public` und `anon` entzogen
+- [x] Die Lesestelle gibt **keine** Namen, Geburtsdaten oder IBANs heraus — 13 Spalten, geprüft
+- [x] Fremde Lehrkraft wird an der Lesestelle und am Austragen abgewiesen (Datenbank)
+- [x] `barzyklen_nachziehen` nur mit dem Dienstschlüssel — eigene Prüfung, nachdem ein Aufruf als Verwaltung still 0 zurückgab
+- [x] Austragen schreibt mit dem Zugang der Lehrkraft, damit `is_course_teacher` wirkt
+- [x] Wer je ein Mandat erteilt hat, wird am Austragen abgewiesen (Datenbank)
+- [ ] **BUG-1:** Beim **kurslosen** Abo fehlte die Prüfung „gehört dieses Abo zu diesem Kurs"
+- [x] Eingaben: Die Aktion nimmt zwei Kennungen; eine unbekannte endet in `subscription not found`, eine ungültige in einer allgemeinen Meldung ohne Innenansicht
+- [x] Mengenbegrenzung: kein neuer öffentlicher Endpunkt, nichts hinzugekommen
+
+### Gefundene Fehler
+
+#### BUG-1: Eine Lehrkraft konnte fremde Barzahler-Abos kündigen
+- **Schwere:** Hoch (Rechteüberschreitung, Geld)
+- **Weg:** `barzahler_austragen` prüft „unterrichtet der Aufrufer diesen Kurs" und „hat dieses Abo ein Mandat". Beim **kursgebundenen** Abo folgte „gehört es zu diesem Kurs" — beim **kurslosen** (Flatrate, Pass) fehlte dieser Schritt.
+- **Nachweis** (Testdatenbank, eigene Wegwerf-Fixtures, 2026-12-08): Eine Lehrkraft rief die Funktion mit ihrem eigenen Kurs und einem fremden Flatrate-Abo samt `p_ganz` auf. Antwort:
+  `{"platz_beendet":false,"eintrag_entfernt":true,"abo_beendet":true,"abo_endet_am":"2027-01-06"}`
+  — also kein Kursplatz beendet (der Mensch war nie in diesem Kurs), aber sein Abo zum 06.01.2027 gekündigt und sein Barzahler-Eintrag gelöscht.
+- **Über die Oberfläche nicht erreichbar:** Die Anwesenheitsliste zeigt nur Teilnehmer dieses Kurses, und nur dort steht die Schaltfläche. Die Serveraktion nimmt aber eine Abo-Kennung an — und genau deshalb steht die Prüfung in diesem Projekt zweimal da (PROJ-82).
+- **Behoben:** `supabase/migrations/20261208210000_proj109_austragen_nur_eigener_kurs.sql` verlangt für ein kursloses Abo einen Kursplatz in diesem Kurs (auch einen beendeten, damit der zweite Griff weiter „war nichts zu tun" meldet). Zwei Datenbankprüfungen dazu: die Abweisung samt unverändertem Abo und Eintrag, und die Gegenprobe, dass der richtige Fall weiter durchgeht.
+- **Eingespielt am 2026-12-08** (Test und Produktion, vom Betreiber bestätigt). Nachgeprüft mit demselben Weg, der die Lücke gezeigt hatte:
+  `FEHLER subscription not in this course` · `Abo danach: status active, pending_status null` · `Eintrag danach vorhanden: 1`
+
+#### BUG-2: „Zyklus abschließen" hätte in der Verwaltung nur noch scheitern können
+- **Schwere:** Mittel
+- **Weg:** `/admin/barzahlungen` öffnen → „Zyklus abschließen" → Enddatum wählen. Erwartet: kein Enddatum mehr zu wählen (Abnahmekriterium). Tatsächlich: der Dialog erschien, und `close_cash_cycle` hätte mit `cash cycles follow billing cycles` abgewiesen — eine Schaltfläche, die immer scheitert, lässt den Betreiber glauben, etwas sei kaputt. In der Produktion wäre das sofort sichtbar gewesen, dort gilt der Zyklus 30.11.–10.01.
+- **Behoben:** Gilt ein gemeinsamer Zyklus, steht dort jetzt „Der Zyklus endet am … und schließt sich selbst — niemand verlässt die Liste dabei." Ohne gemeinsamen Zyklus (Zeit vor dem 30.11.2026, Lücken, Testdatenbank) bleibt die Schaltfläche. Mit E2E belegt, inklusive eines eingetragenen Zyklus, der im `finally` sofort wieder verschwindet.
+
+#### BUG-3: Der Rückkehrer bekommt keinen Betragsvorschlag
+- **Schwere:** Niedrig
+- **Weg:** Einen Barzahler mit **kursgebundenem** Abo austragen, ihn später neu aufnehmen. Erwartet (Abnahmekriterium): sein früherer Betrag als Vorschlag. Tatsächlich: kein Vorschlag — `voriger_betrag` in `get_course_cash_candidates` wird über `subscription_id` gesucht, und der Rückkehrer hat ein **neues** Abo.
+- **Nicht behoben, mit Absicht:** Der Vorschlag über den Kunden statt über das Abo zu suchen würde den Betrag eines anderen Produkts hereinholen (wer vorher eine Flatrate hatte und jetzt ein Kursabo bekommt, sähe den Flatrate-Preis). Für Flatrate und Pass ist das Kriterium erfüllt, weil das Abo überlebt. Der Betreiber sieht den Betrag von damals im Archiv unter `/admin/barzahlungen`.
+- **Wenn gewünscht:** Vorschlag über den Kunden **und** dieselbe Produktart — eine Änderung an PROJ-99, kein Teil dieser Umstellung.
+
+#### BUG-4: Die Verwaltung rechnete den Zyklusbeginn selbst
+- **Schwere:** Niedrig (gefunden beim Beheben von BUG-2)
+- **Weg:** `/admin/barzahlungen` leitete den Beginn des laufenden Zyklus aus dem jüngsten **von Hand** abgeschlossenen Zyklus ab. Zwischen dem Ende eines gemeinsamen Zyklus und dem nächtlichen Lauf, der ihn abschreibt, hätte die Seite eine Zahlung noch dem alten Zyklus zugerechnet — während die Kursseite sie schon dem neuen zurechnet. Zwei Antworten auf „zu welchem Zyklus gehört diese Zahlung", und es geht um Geld.
+- **Behoben:** Die Seite liest `laufender_barzyklus_beginn()`, dieselbe Quelle wie alles andere. Ein Lesefehler wirft jetzt, statt als „kein Zyklus, alles zählt" durchzugehen.
+
+### Regression
+
+Geprüft wurden die Dateien, die dieselben Seiten anfassen — die Anwesenheitsliste
+und die Barzahler-Listen:
+
+| Lauf | Ergebnis |
+|---|---|
+| PROJ-13 (Lehreransicht) + PROJ-89 (Eincheckstand) | 38/38 grün |
+| PROJ-82, 84, 95, 98, 99, 74, 72 | 67/68 — ein Fehlschlag im Zweitfaktor-Login einer PROJ-86-Prüfung |
+| PROJ-109 + PROJ-98 + PROJ-84 (nach den Korrekturen) | 53/54 — ein Fehlschlag beim Warten auf eine Schaltfläche in PROJ-84 |
+| Volle Unit-Suite | 1289/1289 grün |
+
+Beide Fehlschläge sind **zeitabhängig**, nicht inhaltlich: Jeder lief im anderen
+Browser durch und einzeln wiederholt grün. Es ist das bekannte Muster dieser
+Suite — feste Wartezeiten vor der Hydration, bei geladenem Entwicklungsserver zu
+kurz. Keiner der beiden berührt PROJ-109.
+
+### Zusammenfassung
+- **Abnahmekriterien:** 23/24 erfüllt (eines teilweise, siehe BUG-3)
+- **Edge Cases:** 7/7
+- **Fehler:** 4 (0 kritisch, 1 hoch, 1 mittel, 2 niedrig) — BUG-1, BUG-2 und BUG-4 behoben und belegt; BUG-3 bewusst offen
+- **Sicherheit:** Eine Lücke gefunden, geschlossen, eingespielt und nachgeprüft; alles andere unauffällig
+- **Produktionsreif:** **JA.** BUG-3 ist eine Bequemlichkeit, kein Schaden — der Betrag von damals steht im Archiv.
+- **Prüfzahlen:** 29/29 Datenbankprüfungen grün, 10 E2E-Prüfungen in zwei Browsern, 60 Unit-/Routenprüfungen zu diesem Feature — und die vollständige Unit-Suite grün (1289 Prüfungen in 93 Dateien)
 
 ## Deployment
 _To be added by /deploy_

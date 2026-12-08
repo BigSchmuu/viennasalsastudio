@@ -10,13 +10,6 @@ import {
   type AboWahl,
 } from "@/components/admin/barzahlungen/barzahlungs-uebersicht";
 
-/** Der Tag nach einem gegebenen — fuer den Anfang des laufenden Zyklus. */
-function tagDanach(tag: string): string {
-  const d = new Date(`${tag}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + 1);
-  return d.toISOString().slice(0, 10);
-}
-
 /**
  * Barzahlungen in der Verwaltung (PROJ-84).
  *
@@ -96,7 +89,29 @@ export default async function BarzahlungenPage({
   // Abschluss gibt es keine Grenze: Dann gehört jede Zahlung zum laufenden
   // Zyklus.
   const letzterZyklus = zyklen[0] ?? null;
-  const zyklusStart = letzterZyklus ? tagDanach(letzterZyklus.bis) : null;
+
+  // PROJ-109: Beides aus der Datenbank, nicht hier gerechnet.
+  //
+  // Vorher wurde hier der Tag nach dem letzten **von Hand** abgeschlossenen
+  // Zyklus gerechnet. Seit die Barzahler im
+  // gemeinsamen Zyklus laufen, wäre das für bis zu einen Tag falsch: Zwischen
+  // dem Ende eines Zyklus und dem nächtlichen Lauf, der ihn abschreibt, hätte
+  // diese Seite eine Zahlung noch dem alten Zyklus zugerechnet, während die
+  // Kursseite sie schon dem neuen zurechnet. Zwei Antworten auf „zu welchem
+  // Zyklus gehört diese Zahlung" sind eine zu viel, wenn es um Geld geht.
+  const [beginnRes, endeRes] = await Promise.all([
+    supabase.rpc("laufender_barzyklus_beginn"),
+    supabase.rpc("laufender_barzyklus_ende"),
+  ]);
+  // Ein Lesefehler darf nicht als „kein Zyklus, alles gehört zum laufenden"
+  // durchgehen — dann zählte jede alte Zahlung mit und die Liste sähe bezahlt
+  // aus.
+  if (beginnRes.error || endeRes.error) {
+    console.error("Barzyklus-Grenzen nicht lesbar", beginnRes.error ?? endeRes.error);
+    throw new Error("Die Barzahlungen konnten nicht geladen werden");
+  }
+  const zyklusStart = (beginnRes.data as string | null) ?? null;
+  const gemeinsamesZyklusEnde = (endeRes.data as string | null) ?? null;
 
   // Was aus dem jüngsten abgeschlossenen Zyklus je Abo offen blieb. Die Zahlen
   // kommen fertig aus der Datenbank; hier wird nur die Differenz gebildet.
@@ -251,6 +266,7 @@ export default async function BarzahlungenPage({
         archiv={archiv}
         zyklusStart={zyklusStart}
         heute={heuteInWien()}
+        gemeinsamesZyklusEnde={gemeinsamesZyklusEnde}
       />
     </div>
   );

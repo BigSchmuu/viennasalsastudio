@@ -108,6 +108,7 @@ export function BarzahlungsUebersicht({
   archiv,
   zyklusStart,
   heute,
+  gemeinsamesZyklusEnde,
 }: {
   zeilen: EintragsZeile[];
   aboWahl: AboWahl[];
@@ -128,6 +129,16 @@ export function BarzahlungsUebersicht({
    * vorschlägt und welches er abweist.
    */
   heute: string;
+  /**
+   * PROJ-109: Das Ende des gemeinsamen Zyklus, in dem heute liegt — `null`,
+   * wenn für heute keiner eingetragen ist.
+   *
+   * Steht hier ein Datum, gilt der Zyklus aus `billing_cycles` auch für die
+   * Barzahler: Das Archiv entsteht nachlaufend, und `close_cash_cycle` weist
+   * einen Abschluss von Hand ab. Dann darf hier keine Schaltfläche stehen, die
+   * nur scheitern kann — der Betreiber hielte die Seite für kaputt.
+   */
+  gemeinsamesZyklusEnde: string | null;
 }) {
   const router = useRouter();
   const [fehler, setFehler] = useState<string | null>(null);
@@ -679,12 +690,25 @@ export function BarzahlungsUebersicht({
                 <Plus className="mr-1 h-4 w-4" />
                 Barzahler eintragen
               </Button>
-              {/* Auch bei leerer Liste erlaubt: Ein Zyklus ohne Einträge ist
-                  eine Aussage über den Zeitraum und kein Fehler. */}
-              <Button variant="ghost" size="sm" onClick={() => setFragtAb(true)}>
-                <CalendarCheck className="mr-1 h-4 w-4" />
-                Zyklus abschließen
-              </Button>
+              {/* PROJ-109: Gilt ein gemeinsamer Zyklus, gibt es nichts
+                  abzuschließen — und kein Enddatum zu wählen. Der Zyklus endet
+                  an seinem Datum, das Archiv entsteht nachts von selbst. Statt
+                  einer Schaltfläche, die die Datenbank abweisen würde, steht
+                  hier, wann er endet. */}
+              {gemeinsamesZyklusEnde === null ? (
+                // Auch bei leerer Liste erlaubt: Ein Zyklus ohne Einträge ist
+                // eine Aussage über den Zeitraum und kein Fehler.
+                <Button variant="ghost" size="sm" onClick={() => setFragtAb(true)}>
+                  <CalendarCheck className="mr-1 h-4 w-4" />
+                  Zyklus abschließen
+                </Button>
+              ) : (
+                <p className="flex items-center gap-1 text-xs text-muted-foreground">
+                  <CalendarCheck className="h-4 w-4" />
+                  Der Zyklus endet am {datum(gemeinsamesZyklusEnde)} und schließt sich
+                  selbst — niemand verlässt die Liste dabei.
+                </p>
+              )}
             </div>
           )}
 

@@ -10,6 +10,7 @@ const vollzieheFaelligeUmwandlungen = vi.fn();
 const fuehreStudentenpreisLaufDurch = vi.fn();
 const ergaenzeSerienTermine = vi.fn();
 const raeumeVerwaisteBilder = vi.fn();
+const zieheBarzyklenNach = vi.fn();
 
 vi.mock("@/lib/supabase/service", () => ({
   createServiceClient: vi.fn(() => ({})),
@@ -28,6 +29,9 @@ vi.mock("@/lib/events/termine-nachlegen", () => ({
 }));
 vi.mock("@/lib/events/bilder-aufraeumen", () => ({
   raeumeVerwaisteBilder: (...args: unknown[]) => raeumeVerwaisteBilder(...args),
+}));
+vi.mock("@/lib/barzahlungen/nachziehen", () => ({
+  zieheBarzyklenNach: (...args: unknown[]) => zieheBarzyklenNach(...args),
 }));
 vi.mock("@/lib/notifications/dispatch", () => ({
   runDailyChecks: (...args: unknown[]) => runDailyChecks(...args),
@@ -52,6 +56,7 @@ describe("GET /api/cron/notifications", () => {
       .mockResolvedValue({ angekuendigt: 0, umgestellt: 0, uebersprungen: 0, ohneGeburtsdatum: 0 });
     ergaenzeSerienTermine.mockReset().mockResolvedValue({ serien: 2, termine: 3 });
     raeumeVerwaisteBilder.mockReset().mockResolvedValue({ verwaist: 1 });
+    zieheBarzyklenNach.mockReset().mockResolvedValue({ barzyklen: 1 });
     process.env.CRON_SECRET = "test-secret";
   });
 
@@ -95,6 +100,8 @@ describe("GET /api/cron/notifications", () => {
     expect(raeumeVerwaisteBilder).toHaveBeenCalledTimes(1);
     // PROJ-102: Der Morgenlauf prueft den Studierendenpreis.
     expect(fuehreStudentenpreisLaufDurch).toHaveBeenCalledTimes(1);
+    // PROJ-109: Der Morgenlauf zieht das Barzahler-Archiv nach.
+    expect(zieheBarzyklenNach).toHaveBeenCalledTimes(1);
     expect(body).toEqual({
       reminders: 2,
       effective: 1,
@@ -107,6 +114,7 @@ describe("GET /api/cron/notifications", () => {
       serien: 2,
       termine: 3,
       verwaist: 1,
+      barzyklen: 1,
       // PROJ-102: eigene Namen, weil die Kursumwandlung ebenfalls
       // `angekuendigt` meldet — flach gemischt haette der eine Wert den
       // anderen verdeckt.
@@ -183,6 +191,8 @@ describe("GET /api/cron/notifications", () => {
     // PROJ-102: Ein Stichtag gehoert an den Tagesanfang — der Abendlauf
     // kuendigt nichts an und stellt nichts um.
     expect(fuehreStudentenpreisLaufDurch).not.toHaveBeenCalled();
+    // PROJ-109: Ein Zyklus endet an einem Tag, nicht an einer Stunde.
+    expect(zieheBarzyklenNach).not.toHaveBeenCalled();
     expect(body).toEqual({
       evening: 4,
       vollzogen: 0,
@@ -192,6 +202,7 @@ describe("GET /api/cron/notifications", () => {
       serien: 0,
       termine: 0,
       verwaist: 0,
+      barzyklen: 0,
       studentenpreisAngekuendigt: 0,
       studentenpreisUmgestellt: 0,
       studentenpreisUebersprungen: 0,

@@ -386,3 +386,116 @@ export async function nimmBarzahlungZurueck(
   aktualisiere(courseId);
   return { success: true };
 }
+
+/** Was das Austragen bewirkt hat — die Oberfläche sagt es anschließend. */
+export type Ausgetragen =
+  | { error: string }
+  | {
+      success: true;
+      /** Der Kursplatz hat heute geendet. `false` heißt: war schon beendet. */
+      platzBeendet: boolean;
+      /** Der Eintrag auf der Barzahler-Liste ist weg. */
+      eintragEntfernt: boolean;
+      /** Das Abo endet oder hat geendet. */
+      aboBeendet: boolean;
+      /** Zu welchem Tag — bei einem Kursabo heute, bei einer Flatrate zum Zyklusende. */
+      aboEndetAm: string | null;
+      /** Wie viele von der Warteliste sofort eine Zusage bekommen haben. */
+      nachgeruckt: number;
+    };
+
+/**
+ * „Hört auf" — einen Barzahler austragen (PROJ-109).
+ *
+ * Die ursprüngliche Beschwerde war, dass Barzahler in der *Teilnehmerliste*
+ * stehen bleiben, wenn der neue Zyklus beginnt. Ein Griff, der nur den Betrag
+ * wegnimmt, löst das nicht: Beides geht zusammen, in einem Vorgang der
+ * Datenbank.
+ *
+ * Die Rechteprüfung steht **zweimal** da — hier die Lehrkraft genau dieses
+ * Kurses, und in der Funktion noch einmal. Dieselbe Doppelung wie bei
+ * `legeBarzahlerAn` (PROJ-82), und sie ist hier besonders wichtig: Der Vorgang
+ * beendet einen Kursplatz und verschickt eine Wartelisten-Zusage, die sich
+ * nicht zurücknehmen lässt.
+ *
+ * Gelesen und geschrieben wird mit dem Zugang der Lehrkraft, **nicht** mit dem
+ * Dienstschlüssel: Die Funktion fragt `is_course_teacher(...)`, und mit dem
+ * Dienstschlüssel wäre `auth.uid()` leer — der Zaun in der Datenbank würde dann
+ * nur noch so aussehen wie einer. Schreiben darf sie trotzdem, weil die
+ * Funktion `security definer` ist.
+ */
+export async function trageBarzahlerAus(
+  courseId: string,
+  subscriptionId: string,
+  ganz = false
+): Promise<Ausgetragen> {
+  const { supabase, user, isAdmin } = await requireAdminOrTeacher();
+
+  // Eine Lehrkraft nur für ihre eigenen Kurse — gelesen mit ihrem eigenen
+  // Zugang, wie beim Anlegen (PROJ-82). Was sie dort nicht sieht, unterrichtet
+  // sie nicht.
+  if (!isAdmin) {
+    const { data: zuordnung } = await supabase
+      .from("course_teachers")
+      .select("course_id")
+      .eq("course_id", courseId)
+      .eq("teacher_id", user.id)
+      .maybeSingle();
+    if (!zuordnung) {
+      return { error: "Dieser Kurs gehört nicht zu deinen Kursen." };
+    }
+  }
+
+  const { data, error } = await supabase.rpc("barzahler_austragen", {
+    p_course_id: courseId,
+    p_subscription_id: subscriptionId,
+    p_ganz: ganz,
+  });
+
+  if (error) {
+    if (error.message.includes("not a cash payer")) {
+      return {
+        error:
+          "Diese Person zahlt per Lastschrift. Das Beenden läuft über die Verwaltung.",
+      };
+    }
+    if (error.message.includes("not authorized")) {
+      return { error: "Hier darfst du niemanden austragen." };
+    }
+    if (error.message.includes("subscription not for this course")) {
+      return { error: "Dieses Abo gehört zu einem anderen Kurs." };
+    }
+    // Die Datenbank weist ein kursloses Abo ohne Kursplatz hier ab (Nachtrag
+    // vom 2026-12-08). Über die Oberfläche ist das nicht erreichbar — die
+    // Anwesenheitsliste zeigt nur Teilnehmer dieses Kurses.
+    if (error.message.includes("subscription not in this course")) {
+      return { error: "Diese Person hat in diesem Kurs keinen Platz." };
+    }
+    if (error.message.includes("subscription not found")) {
+      return { error: "Dieses Abo gibt es nicht mehr." };
+    }
+    console.error("Barzahler nicht ausgetragen", courseId, subscriptionId, error);
+    return { error: "Die Person konnte nicht ausgetragen werden." };
+  }
+
+  const zeile = data?.[0];
+  if (!zeile) {
+    console.error("Barzahler ausgetragen, aber ohne Antwort", courseId, subscriptionId);
+    return { error: "Die Person konnte nicht ausgetragen werden." };
+  }
+
+  aktualisiere(courseId);
+  // Der Kursplatz ist weg und die Warteliste hat sich bewegt — beide Listen
+  // der Verwaltung zeigen sonst den Stand von vorher.
+  revalidatePath("/admin/kurse");
+  revalidatePath("/admin/kunden");
+
+  return {
+    success: true,
+    platzBeendet: zeile.platz_beendet,
+    eintragEntfernt: zeile.eintrag_entfernt,
+    aboBeendet: zeile.abo_beendet,
+    aboEndetAm: zeile.abo_endet_am,
+    nachgeruckt: zeile.nachgeruckt,
+  };
+}

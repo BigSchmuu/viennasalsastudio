@@ -3089,6 +3089,41 @@ export type Database = {
           vorher_bis: string | null
         }[]
       }
+      /** PROJ-109: Zahlt bar ja/nein und der Zyklusstand je Abo dieses Kurses. */
+      get_course_payment_state: {
+        Args: { p_course_id: string }
+        Returns: {
+          betrag: number | null
+          betrag_vorher: number | null
+          bezahlt: number | null
+          bezahlt_vorher: number | null
+          customer_id: string
+          hat_eintrag: boolean
+          ist_flatrate: boolean
+          subscription_id: string
+          vorher_bis: string | null
+          vorher_von: string | null
+          zahlt_bar: boolean
+          zyklus_bis: string | null
+          zyklus_von: string | null
+        }[]
+      }
+      /** PROJ-109: Kursplatz beenden und Barzahler-Eintrag entfernen in einem Vorgang. */
+      barzahler_austragen: {
+        Args: { p_course_id: string; p_subscription_id: string; p_ganz?: boolean }
+        Returns: {
+          abo_beendet: boolean
+          abo_endet_am: string | null
+          eintrag_entfernt: boolean
+          nachgeruckt: number
+          platz_beendet: boolean
+        }[]
+      }
+      /** PROJ-109: Das Barzahler-Archiv fuer vergangene gemeinsame Zyklen nachziehen. */
+      barzyklen_nachziehen: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       get_course_cash_candidates: {
         Args: { p_course_id: string }
         Returns: {
@@ -3360,6 +3395,9 @@ export type Database = {
         Args: { p_course_id: string; p_datum: string }
         Returns: string
       }
+      laufender_barzyklus_beginn: { Args: never; Returns: string | null }
+      laufender_barzyklus_ende: { Args: never; Returns: string | null }
+      letztes_barzyklus_ende: { Args: never; Returns: string | null }
       level_rang: { Args: { p_level: string }; Returns: number }
       list_attendance_eligible_customers: {
         Args: never
