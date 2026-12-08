@@ -1,6 +1,6 @@
 # PROJ-109: Barzahler im gemeinsamen Zyklus — getrennter Block, Zahlungsvermerk, Austragen
 
-## Status: Approved
+## Status: Deployed
 **Created:** 2026-12-08
 **Last Updated:** 2026-12-08
 
@@ -565,4 +565,40 @@ kurz. Keiner der beiden berührt PROJ-109.
 - **Prüfzahlen:** 29/29 Datenbankprüfungen grün, 10 E2E-Prüfungen in zwei Browsern, 60 Unit-/Routenprüfungen zu diesem Feature — und die vollständige Unit-Suite grün (1289 Prüfungen in 93 Dateien)
 
 ## Deployment
-_To be added by /deploy_
+
+**Stand:** `ec635f9` — **Deploy:** `dpl_GvztHNngHmJtH6gYbfrmit3tgScZ`, 2026-12-08
+20:23 (Wien), Bauzeit 1 min 16 s. Die Anwesenheitsliste liegt unter
+`https://app.viennasalsastudio.at/lehrer/<kurs-id>`, die Barzahler-Übersicht
+unter `/admin/barzahlungen`.
+
+Diesmal über die **Git-Anbindung**: Der Push auf `main` hat den Deploy von
+selbst ausgelöst — bei PROJ-108 ging das noch nicht und musste aus einem
+frischen Klon laufen (siehe dort). Alle vier Aliasse zeigen auf diesen Deploy,
+`viennasalsastudio-git-main-…` eingeschlossen; genau der blieb beim CLI-Weg
+zurück und ist damit der Beleg, dass es ein echter Git-Deploy war.
+
+Die Reihenfolge stimmte: Beide Migrationen waren vor dem Deploy eingespielt
+(Betreiber, 2026-12-08, Test **und** Produktion). Datenbank zuerst, Code danach
+— andernfalls hätte die Anwesenheitsliste eine Funktion aufgerufen, die es noch
+nicht gibt.
+
+### Nachgeprüft gegen die Produktion
+- `/`, `/kurse`, `/login`, `/en`, `/faq`, `/stundenplan` antworten mit **200**
+- `/admin/barzahlungen` und `/admin/zyklen` leiten unangemeldet mit **307** nach
+  `/login?redirect=/admin`, `/lehrer` nach `/login?redirect=/lehrer`
+- `/api/cron/notifications` antwortet ohne Geheimnis mit **401**:
+  `barzyklen_nachziehen()` hängt am Morgenlauf und ist von außen nicht
+  auslösbar
+
+### Noch nicht geschehen
+- **Niemand hat die neue Liste im Betrieb benutzt.** In der Produktion läuft der
+  gemeinsame Zyklus ab 30.11.2026 — der Zahlungsvermerk rechnet dort ab sofort
+  gegen ein echtes Fenster, nicht wie in der Testdatenbank gegen die
+  PROJ-98-Ersatzrechnung. Der erste Blick einer Lehrkraft auf ihre Liste ist
+  damit der erste echte Prüfstein.
+- **`barzyklen_nachziehen()` läuft erstmals im nächsten Morgenlauf.** Was es
+  schreibt, ist Buchführung im Archiv und keine Anzeige; ein Blick in
+  `cash_cycles` am Tag danach lohnt trotzdem.
+- Der **Lastschriftlauf** für den Zyklus ab 30.11.2026 ist von hier aus nicht
+  prüfbar und bleibt offen (Geld, zeitkritisch) — er gehört zu PROJ-107, nicht
+  zu diesem Feature.

@@ -185,7 +185,7 @@
 
 | PROJ-108 | Showgruppe — Namen eintragen, Beitrag abhaken | Deployed | [PROJ-108](../features/PROJ-108-showgruppe-beitragsliste.md) | 2026-12-03 |
 
-| PROJ-109 | Barzahler im gemeinsamen Zyklus — getrennter Block, Zahlungsvermerk, Austragen | Approved | [PROJ-109](../features/PROJ-109-barzahler-im-gemeinsamen-zyklus.md) | 2026-12-08 |
+| PROJ-109 | Barzahler im gemeinsamen Zyklus — getrennter Block, Zahlungsvermerk, Austragen | Deployed | [PROJ-109](../features/PROJ-109-barzahler-im-gemeinsamen-zyklus.md) | 2026-12-08 |
 
 <!-- Add features above this line -->
 
