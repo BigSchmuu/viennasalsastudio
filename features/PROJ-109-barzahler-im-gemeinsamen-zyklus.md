@@ -1,6 +1,6 @@
 # PROJ-109: Barzahler im gemeinsamen Zyklus — getrennter Block, Zahlungsvermerk, Austragen
 
-## Status: Planned
+## Status: Architected
 **Created:** 2026-12-08
 **Last Updated:** 2026-12-08
 
@@ -172,13 +172,106 @@ seit zwei Zyklen nichts gezahlt hat.
 | Der Schnitt liegt beim 30.11.2026 | Der Betreiber hat den alten Barzahler-Zyklus am 29.11. von Hand abgeschlossen. Der laufende beginnt damit am 30.11. und deckt sich schon heute mit dem gemeinsamen Zyklus — es ist keine Datenoperation nötig | 2026-12-08 |
 
 ### Technical Decisions
-_To be added by /architecture_
+
+| Decision | Rationale | Date |
+|----------|-----------|------|
+| Eine neue Lesestelle liefert Block und Vermerk in **einer** Antwort | Die Lehrkraft darf die Mandatstabelle nicht lesen — dort stehen IBANs. Eine Funktion mit erweiterten Rechten beantwortet die eine Ja/Nein-Frage, ohne die Tabelle zu öffnen. Drei getrennte Abfragen könnten einander widersprechen und halbe Wahrheiten anzeigen | 2026-12-08 |
+| „Wer zahlt bar" wird abgeleitet, nicht gespeichert | Dieselbe Trennlinie, die PROJ-105 schon benutzt: nie ein Mandat erteilt. Ein gespeichertes Merkmal müsste gepflegt werden und wäre beim ersten Vergessen falsch | 2026-12-08 |
+| Die Anzeige rechnet aus Zahltagen, das Archiv schreibt nachlaufend | Der Vermerk hängt damit **nicht** daran, dass ein nächtlicher Lauf durchgelaufen ist. Ein verspäteter Lauf kann keinen falschen Vermerk erzeugen — er holt nur die Buchhaltung nach | 2026-12-08 |
+| Das Barzahler-Archiv bekommt seine Zyklen künftig von den gemeinsamen Zyklen | Die vorhandene Archivansicht bleibt dadurch unverändert brauchbar, und die alten Archivzeilen bleiben gültig. Nur die Entstehung wechselt: von Hand → automatisch | 2026-12-08 |
+| Kein Schreiben beim Zyklusübergang am Stammsatz | Der Eintrag bleibt stehen, nur die Zahlungen eines anderen Zeitraums zählen. Damit entfällt der ganze Übergabe-Schreibvorgang samt seiner Fehlerfälle | 2026-12-08 |
+| „Hört auf": Eintrag und Platz in **einem** Vorgang, das Nachrücken danach | Ein halb vollzogener Austritt wäre der schlimmste Zustand. Das Nachrücken läuft danach getrennt, damit ein Fehler dort den Austritt nicht zurückdreht | 2026-12-08 |
+| „Hört ganz auf" läuft über den gewohnten Kündigungsweg | Nur so stimmen Kündigungsüberblick und Kündigungsgrund (PROJ-79/80). Wirkung zum Ende des laufenden Zyklus, wie in PROJ-107 entschieden — während der Kursplatz heute endet | 2026-12-08 |
+| Eigene, enge Aktion mit Dienstschlüssel für die Lehrkraft | Eine Lehrkraft darf keine Abos schreiben. Dasselbe Muster wie `legeBarzahlerAn` (PROJ-82): Dienstschlüssel, und die Rechteprüfung steht in der Aktion **und** in der Datenbank | 2026-12-08 |
+| Die Rückfrage warnt, wenn für den laufenden Zyklus schon gezahlt wurde | Wer bezahlt hat, darf die restlichen Wochen kommen. Ein Hinweis, keine Sperre — die Lehrkraft entscheidet | 2026-12-08 |
 
 ---
 <!-- Sections below are added by subsequent skills -->
 
 ## Tech Design (Solution Architect)
-_To be added by /architecture_
+
+_Erstellt am 2026-12-08._
+
+### Der Aufbau
+
+```
+Lehrer-Kursseite  /lehrer/[kurs]
+│
+├── Anwesenheitsliste          (vorhanden, wird erweitert)
+│   ├── Block „Lastschrift"    Teilnehmer, die je ein Mandat erteilt haben
+│   │     └── Anzahl in der Überschrift
+│   └── Block „Barzahler"      Teilnehmer ohne je erteiltes Mandat
+│         ├── Anzahl in der Überschrift
+│         ├── Zahlungsvermerk je Name
+│         │     bezahlt · offen: X € · nichts erfasst · offen: 2 Zyklen
+│         └── Menü am Namen
+│               └── „Hört auf"  →  Rückfrage
+│                        ├── nur diesen Kurs        (Vorauswahl)
+│                        ├── hört ganz auf
+│                        └── Hinweis, falls für diesen Zyklus schon gezahlt
+│
+└── Barzahler-Liste            (vorhanden, unverändert — erst abhaken, dann kassieren)
+```
+
+Dazu drei Teile, die man nicht sieht:
+
+- **Eine Lesestelle** für die Kursseite, die je Teilnehmer sagt: zahlt bar
+  ja/nein, und wie der Zahlungsstand in den beiden letzten gemeinsamen Zyklen
+  ist.
+- **Ein Vorgang „Hört auf"**, der Eintrag und Kursplatz zusammen beendet.
+- **Ein nächtlicher Lauf**, der das Barzahler-Archiv nachzieht, sobald ein
+  gemeinsamer Zyklus vorbei ist.
+
+### Was gespeichert wird — und was nicht
+
+Das Überraschende an diesem Entwurf: Es wird fast nichts Neues gespeichert.
+
+| Frage | Woher die Antwort kommt | Neu? |
+|---|---|---|
+| Zahlt dieser Mensch bar? | Abgeleitet: aktives Abo, nie ein Mandat erteilt | nein, nur neu gelesen |
+| Was schuldet er? | Sein Eintrag auf der Barzahler-Liste, Betrag von Hand eingetragen | nein |
+| Was hat er gezahlt? | Seine Zahlungen, jede mit ihrem Zahltag | nein |
+| Hat er **in diesem Zyklus** gezahlt? | Gerechnet: Zahlungen, deren Zahltag in den Zeitraum fällt | nein — keine neue Spalte |
+| Welcher Zyklus läuft? | Die gemeinsamen Zyklen aus PROJ-107 | nein |
+| Wer stand in einem vergangenen Zyklus auf der Liste? | Das vorhandene Barzahler-Archiv | nein, nur anders befüllt |
+
+Der Grundsatz dahinter, und er trägt den ganzen Entwurf: **Die Anzeige rechnet,
+das Archiv schreibt.** Was die Lehrkraft am Kursabend sieht, wird im Moment des
+Ladens aus Zahltagen und Zeiträumen ermittelt. Das Archiv ist Buchhaltung, die
+nachläuft. Bleibt der nächtliche Lauf einmal aus, fehlt eine Archivzeile — der
+Vermerk auf der Kursseite bleibt trotzdem richtig. Wäre es umgekehrt, würde ein
+ausgefallener Lauf der Lehrkraft Unwahrheiten anzeigen, und das an einer Stelle,
+wo es um Geld geht.
+
+### Was sich für den Betreiber ändert
+
+- **Das Abschließen entfällt.** Kein Enddatum mehr zu wählen, kein Knopf zu
+  drücken. Der Zyklus endet an seinem Datum.
+- **Niemand verlässt die Liste mehr von selbst.** Wer bezahlt hat, bleibt für
+  den nächsten Zyklus stehen. Das Austragen ist der einzige Weg hinaus.
+- **Die alten Zyklen im Archiv bleiben, wie sie sind.** Die Umstellung schreibt
+  keine Geschichte um.
+- **Kein Datum zu korrigieren beim Umstieg.** Der alte Barzahler-Zyklus wurde am
+  29.11. von Hand abgeschlossen; der laufende beginnt am 30.11. und deckt sich
+  damit schon mit dem gemeinsamen Zyklus.
+
+### Reihenfolge beim Austragen
+
+Dass hier eine Reihenfolge festgelegt ist, hat einen Grund: Jeder Schritt kann
+scheitern, und der Zustand danach muss erklärbar bleiben.
+
+1. **Eintrag und Kursplatz** enden zusammen, in einem Vorgang. Ein halber
+   Austritt — Betrag weg, Platz noch da — wäre der schlechteste Ausgang.
+2. **Das Nachrücken** der Warteliste folgt danach und getrennt. Scheitert es,
+   ist der Mensch trotzdem ausgetragen; der Platz bleibt eben frei, bis es
+   wieder läuft.
+3. **„Hört ganz auf"** beendet zusätzlich das Abo, und zwar über den gewohnten
+   Kündigungsweg, damit Kündigungsüberblick und Kündigungsgrund stimmen. Die
+   Kündigung wirkt zum Ende des laufenden Zyklus; der Kursplatz endet heute.
+
+### Neue Pakete
+
+Keine.
 
 ## QA Test Results
 _To be added by /qa_
