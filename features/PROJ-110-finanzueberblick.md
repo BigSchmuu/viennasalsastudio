@@ -1,6 +1,6 @@
 # PROJ-110: Finanzüberblick — Einnahmen und Ausgaben gegenüberstellen
 
-## Status: Planned
+## Status: Architected
 **Created:** 2026-12-08
 **Last Updated:** 2026-12-08
 
@@ -133,12 +133,139 @@
 <!-- Added by /architecture -->
 | Decision | Rationale | Date |
 |----------|-----------|------|
+| Einnahmen rechnet eine Datenbankfunktion, die Termine rechnet die App | Die Einnahmen liegen in fünf Tabellen und brauchen die Kursbelegung zum Zahlungszeitpunkt; die Termin-Logik mit Kurszeitraum, Pausen und Ferien existiert dagegen nur im App-Teil und ist dort geprüft. In der Datenbank gibt es kein Gegenstück — es nachzubauen hieße, dieselbe Regel zweimal zu pflegen | 2026-12-08 |
+| Keine gespeicherten Monatssummen | Die Anzeige rechnet frisch. Eine gespeicherte Summe veraltet, sobald eine Rückbuchung oder ein Storno nachkommt — dieselbe Linie wie bei den Barzahlern (PROJ-109) | 2026-12-08 |
+| Die Einnahmenfunktion gibt nur Summen und Kurskennungen zurück | Keine Namen, keine Adressen — damit bleibt der Bereich ohne personenbezogene Daten auskunftsfähig (CLAUDE.md, Datenschutz) | 2026-12-08 |
+| Kurskosten als neue Zeile mit Gültigkeit, nicht überschrieben | Sonst verändert eine Honorarerhöhung rückwirkend jeden vergangenen Monat | 2026-12-08 |
+| Eine Ausgabenliste für einmalige und monatliche Posten, nicht zwei | Es ist dieselbe Sache in zwei Fälligkeitsformen; zwei Listen hießen zwei Formulare, zwei Abfragen und zwei Stellen, an denen etwas fehlen kann | 2026-12-08 |
+| Der Fälligkeitstag eines monatlichen Postens ist einstellbar, Standard der Monatserste | Versicherungen und Mieten werden nicht alle am Ersten abgebucht. Ohne den Tag ließe sich nicht sagen, ob ein Posten in einen Teil-Zeitraum fällt | 2026-12-08 |
+| Miete und Honorar stehen als Kategorien neben den übrigen | Dann bleibt die Aufschlüsselung eine einzige Liste, obwohl diese beiden gerechnet und die übrigen eingetragen werden | 2026-12-08 |
+| Die Kurskosten werden im Finanzbereich gepflegt, nicht in der Kursmaske | Beim Einrichten füllt man alle Kurse auf einmal, und eine Änderung ist eine Geldentscheidung, die neben die Zahlen gehört. Der Hinweis auf fehlende Kosten verlinkt dorthin | 2026-12-08 |
+| Die Kursliste zeigt nur Kurse mit Terminen oder Einnahmen im Zeitraum | Ein beendeter Kurs ohne Termine und ohne Einnahmen hätte nur Nullen und würde die Liste verlängern | 2026-12-08 |
+| Zukünftige Zeiträume zeigen keinen Vergleich, sondern einen Hinweis | Die Kosten ließen sich vorausrechnen, die Einnahmen nicht — das Ergebnis sähe verheerend aus, obwohl nichts passiert ist | 2026-12-08 |
+| Rechte wie bei der Showgruppe: alle vier Operationen nur für Admins | Der Bereich zeigt Honorare. Lehrkräfte dürfen die neuen Tabellen nicht lesen, auch nicht über eine Abfrage an der Oberfläche vorbei | 2026-12-08 |
+| Keine neuen Pakete | Zeitraumfilter, Kacheln, Verlaufsgraph, Tabellen und Dialoge sind vorhanden (shadcn/ui und die Analytics-Bausteine aus PROJ-17) | 2026-12-08 |
 
 ---
 <!-- Sections below are added by subsequent skills -->
 
 ## Tech Design (Solution Architect)
-_To be added by /architecture_
+
+### Der Aufbau
+
+```
+/admin/finanzen  (neuer Menüpunkt bei den Geldpunkten)
+├── Zeitraum wählen ........................ vorhandener Filter, Standard: laufender Monat
+├── Drei Kacheln ........................... Einnahmen · Ausgaben · Ergebnis
+├── Verlauf über die Monate ................ vorhandener Graph, zwei Linien
+├── Gegenüberstellung (zwei Spalten)
+│   ├── Einnahmen je Art
+│   │   ├── Lastschrift ......... Abos · Tickets · sonstige Rechnungen
+│   │   ├── Barzahlung .......... Barzahler · Showgruppe
+│   │   └── abzüglich ........... Rückbuchungen · Storno · eingelöstes Guthaben
+│   └── Ausgaben je Kategorie
+│       ├── Miete ............... gerechnet aus den Kursterminen
+│       ├── Honorar ............. gerechnet aus den Kursterminen
+│       └── übrige Kategorien ... eingetragene Posten
+├── Kursliste .............................. Kurs · Einnahmen · Miete · Honorar · Ergebnis
+│   ├── Zeile „nicht kursbezogen" .......... Tickets, Showgruppe, Büromiete, Werbung
+│   └── Zeile „nicht zugeordnet" ........... Flatrate/Pass ohne eingetragenen Kurs
+└── Leerzustand und Fehlertext
+
+/admin/finanzen/ausgaben  (pflegen)
+├── Liste aller Posten ..................... einmalige mit Datum, monatliche mit Gültigkeit
+├── Dialog „Ausgabe eintragen"
+└── Kategorien verwalten ................... anlegen, umbenennen, stilllegen
+
+/admin/finanzen/kurskosten
+└── Eine Zeile je Kurs ..................... Miete je Termin · Honorar je Termin · gültig ab
+    └── Kurse ohne hinterlegte Kosten stehen oben
+
+/admin  (Dashboard, bestehende Kachel)
+└── Umsatz im Zeitraum ..................... Gesamt, darunter Lastschrift und Barzahlung
+```
+
+### Was gespeichert wird
+
+**Ausgabenkategorien** — eine Liste aus Namen, jede entweder in Gebrauch oder stillgelegt.
+Startliste: Miete, Honorar, Werbung, Material, Versicherung, Gebühren, Sonstiges. Eine
+benutzte Kategorie lässt sich nur stilllegen, nicht entfernen.
+
+**Kurskosten** — je Kurs zwei Beträge, Miete je Termin und Honorar je Termin, dazu das
+Datum, ab dem sie gelten. Eine Änderung legt eine neue Zeile an, statt die alte zu
+überschreiben. Deshalb bleibt ein vergangener Monat richtig, auch wenn das Honorar heute
+ein anderes ist.
+
+**Ausgaben** — je Posten ein Betrag, eine Kategorie, eine Notiz, und entweder ein Datum
+(einmalig) oder eine Gültigkeit mit Fälligkeitstag (monatlich). Beides steht in einer
+Liste, weil es dieselbe Sache in zwei Fälligkeitsformen ist.
+
+**Showgruppen-Beitrag** — ein Betrag in den Einstellungen. Zusätzlich hält jeder gesetzte
+Haken den Betrag fest, der beim Abhaken galt. Eine Beitragserhöhung ändert dadurch keinen
+alten Zyklus.
+
+### Was nicht gespeichert wird
+
+**Die Einnahmen.** Sie stehen längst in der App — in den Rechnungen, den Barzahlungen,
+den Showgruppen-Haken und den Guthaben. Der Bereich rechnet sie bei jedem Aufruf frisch
+zusammen. Dieselbe Linie wie bei den Barzahlern: die Anzeige rechnet, gespeichert wird
+nur, was eingetragen wurde. Eine gespeicherte Monatssumme würde veralten, sobald eine
+Rückbuchung nachkommt.
+
+**Die Kurskosten eines Monats.** Sie entstehen aus Satz mal Termine, nicht als Zeile.
+
+### Wer rechnet was — und warum geteilt
+
+**Die Einnahmen rechnet die Datenbank.** Eine Funktion bekommt einen Zeitraum und gibt
+Summen zurück: je Einnahmeart und je Kurs. Drei Gründe: Die Zahlen liegen in fünf
+Tabellen, die verbunden werden müssen. Die Verteilung eines Flatrate-Beitrags braucht die
+Kursbelegung zum Zahlungszeitpunkt, nicht die heutige. Und die Funktion gibt nur Summen
+und Kurs-Kennungen zurück — keine Namen, keine Adressen; damit bleibt der Bereich auch
+datenschutzrechtlich schlank.
+
+**Die Termine rechnet die App.** Welche Termine ein Kurs in einem Zeitraum wirklich hatte,
+weiß heute nur der App-Teil: Kurszeitraum, Pausen und Ferien sind dort zusammengerechnet
+und durch Tests abgedeckt. In der Datenbank gibt es dazu kein Gegenstück — ich habe
+nachgesehen. Es dort nachzubauen hieße, dieselbe Regel an zwei Stellen zu pflegen, und
+genau solche Doppelungen laufen später auseinander.
+
+Die Seite holt also die Einnahmesummen aus der Datenbank, multipliziert die Kurssätze mit
+den Terminen und stellt beides gegenüber.
+
+### Eine Rechnung für zwei Seiten
+
+Die Umsatz-Kachel auf dem Dashboard, der Verlaufsgraph und der neue Bereich fragen
+**dieselbe** Funktion. Zwei Rechenwege wären zwei Wahrheiten — und genau diesen Zustand
+beendet das Feature.
+
+### Was sich für den Betreiber ändert
+
+**Einmal einrichten:** Miete und Honorar je Kurs (etwa 10 bis 20 Zeilen), den Beitrag der
+Showgruppe, und die laufenden Kosten als Regeln. Danach fällt nur noch an, einmalige
+Ausgaben einzutragen.
+
+**Die Umsatz-Kachel zeigt ab dann eine höhere Zahl als bisher** — nicht weil mehr
+eingenommen wird, sondern weil die Barzahlungen und die Showgruppe jetzt mitzählen. Das
+ist der Sinn der Änderung, sieht aber wie ein Sprung aus; der Bereich sollte es benennen.
+
+**Eine Migration** legt die neuen Tabellen an, ergänzt den Betrag an den
+Showgruppen-Haken und trägt ihn für die bereits gesetzten Haken nach. Eingespielt wird
+sie wie immer vom Betreiber.
+
+### Reihenfolge beim Bauen
+
+1. Die Migration — Tabellen, Betrag am Showgruppen-Haken, Nachtrag
+2. Die Einnahmen-Funktion samt Prüfungen — damit steht die Zahl, bevor etwas sie anzeigt
+3. Die Pflegeseiten: Kurskosten und Ausgaben
+4. Der Überblick selbst
+5. Die Kachel auf dem Dashboard auf die neue Funktion umstellen
+
+Schritt 5 zuletzt, weil die Kachel erst dann eine vollständige Zahl zeigen kann, wenn die
+Showgruppen-Beträge und die Funktion existieren.
+
+### Neue Pakete
+
+Keine. Zeitraumfilter, Kacheln, Verlaufsgraph, Tabellen und Dialoge sind vorhanden.
 
 ## QA Test Results
 _To be added by /qa_
