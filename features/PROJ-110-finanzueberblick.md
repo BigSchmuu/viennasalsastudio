@@ -367,10 +367,10 @@ das zum Zweifeln ein.
 - **31 Unit-Prüfungen** zu den drei neuen Modulen, grün: Monatsregeln,
   Gültigkeiten, Termine ohne Satz, die zwei Zahlen der Kachel, und dass ein
   Lesefehler wirft statt eine leere Summe zu liefern
-- **29 Datenbankprüfungen** geschrieben (`tests/PROJ-110-finanzueberblick-db.test.ts`):
+- **30 Datenbankprüfungen grün** (`tests/PROJ-110-finanzueberblick-db.test.ts`):
   Rechte, jede Einnahmeart, beide Doppelzählfallen, die Verteilung samt
   Cent-Genauigkeit, die Belegung vom Zahlungstag, der Showgruppen-Beitrag und
-  die Beschränkungen. Sie laufen, sobald die Migration eingespielt ist
+  die Beschränkungen
 - Der Zeitraum der Datenbankprüfungen liegt im **März 2024**, und gemessen wird
   die *Veränderung* gegen einen Ausgangswert vor dem Anlegen der Fixtures.
   Diese Datenbank ist keine leere Bühne
@@ -426,11 +426,13 @@ Zwei Migrationen in **Test und Produktion**:
    Legt nur neu an; die beiden neuen Spalten sind nullbar, und die Haken und
    erledigten Posten von vorher bleiben, wie sie sind.
 2. `20261209000000_proj110_monatlicher_posten_braucht_faelligkeitstag.sql` —
-   die berichtigte Beschränkung. Die Tabelle ist neu und in der Produktion
+   eingespielt am 2026-12-09, die berichtigte Beschränkung. Die Tabelle ist neu und in der Produktion
    leer; in der Testdatenbank wurde die eine Zeile, die durch die Lücke kam,
    vorher entfernt.
 
-Danach ist noch nichts zu sehen: Der Finanzüberblick selbst kommt mit
+Beide sind eingespielt, und seither laufen alle 30 Datenbankprüfungen grün.
+
+Zu sehen ist davon noch nichts: Der Finanzüberblick selbst kommt mit
 `/frontend`.
 
 ## QA Test Results
