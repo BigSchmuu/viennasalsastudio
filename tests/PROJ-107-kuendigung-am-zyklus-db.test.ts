@@ -136,13 +136,16 @@ afterAll(async () => {
 describe("PROJ-107: Das Kündigungsfenster mit eingetragenem Zyklus", () => {
   it("nennt das Zyklusende und den Tag danach", async () => {
     const aboId = await abo(konten[0], tagePlus(heute, -14));
-    const bis = tagePlus(heute, 6);
+    // 28 Tage: die kürzeste Länge, die die Regel aus
+    // 20261118190000_proj107_zykluslaenge_plausibel.sql zulässt (erster und
+    // letzter Tag zählen beide mit).
+    const bis = tagePlus(heute, 27);
     const zyklus = await legeZyklusAn(heute, bis);
     try {
       const f = await fenster(aboId);
       expect(f.zyklusschluss).toBe(bis);
       // Wirksam ist der erste Tag, der nicht mehr bezahlt ist.
-      expect(f.wirksam_zum).toBe(tagePlus(heute, 7));
+      expect(f.wirksam_zum).toBe(tagePlus(heute, 28));
       // Eine eigene Frist gibt es nicht mehr: „kündigen bis" ist das Zyklusende.
       expect(f.frist).toBe(bis);
       expect(f.frist_abgelaufen).toBe(false);
@@ -155,7 +158,7 @@ describe("PROJ-107: Das Kündigungsfenster mit eingetragenem Zyklus", () => {
     const aboId = await abo(konten[0], tagePlus(heute, -14));
     // Der Zyklus endet heute: Unter der alten Regel wäre die Frist der letzte
     // Sonntag davor, und heute könnte sie abgelaufen sein.
-    const zyklus = await legeZyklusAn(tagePlus(heute, -20), heute);
+    const zyklus = await legeZyklusAn(tagePlus(heute, -27), heute);
     try {
       const f = await fenster(aboId);
       expect(f.zyklusschluss).toBe(heute);
@@ -168,7 +171,7 @@ describe("PROJ-107: Das Kündigungsfenster mit eingetragenem Zyklus", () => {
 
   it("schreibt beim Kündigen genau dieses Datum an das Abo", async () => {
     const aboId = await abo(konten[0], tagePlus(heute, -14));
-    const bis = tagePlus(heute, 9);
+    const bis = tagePlus(heute, 22);
     const zyklus = await legeZyklusAn(tagePlus(heute, -5), bis);
     try {
       const { error } = await alsKunde.rpc("self_schedule_subscription_change", {
@@ -183,7 +186,7 @@ describe("PROJ-107: Das Kündigungsfenster mit eingetragenem Zyklus", () => {
         .eq("id", aboId)
         .single();
       expect(data?.pending_status).toBe("cancelled");
-      expect(data?.pending_effective_date).toBe(tagePlus(heute, 10));
+      expect(data?.pending_effective_date).toBe(tagePlus(heute, 23));
     } finally {
       await entferneZyklus(zyklus);
     }
