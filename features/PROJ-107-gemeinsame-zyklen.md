@@ -178,9 +178,14 @@ Abbuchung statt am Zyklus des Studios.
 
 ## Open Questions
 
-- [ ] Sollen die Barzahler-Zyklen (PROJ-98) dieselben Zyklen werden? Vorschlag: ja, aber in
-      einer eigenen Auslieferung — es nimmt dem Abschließen die Wahl des Enddatums und
-      ändert damit einen eingespielten Arbeitsablauf.
+- [x] Sollen die Barzahler-Zyklen (PROJ-98) dieselben Zyklen werden? → **Entschieden am
+      2026-12-08: ja, gleichsetzen.** Begründung des Betreibers: „Auch sie zahlen für
+      denselben Zeitraum." Umgesetzt wird es in einer eigenen Auslieferung (PROJ-109),
+      wie vorgeschlagen. Der Preis ist bekannt und angenommen: Das Abschließen verliert
+      die freie Wahl des Enddatums. Dazu kommt eine Folge, die beim Zurückstellen noch
+      nicht benannt war — wenn alle für denselben Zeitraum zahlen, verlässt niemand die
+      Liste mehr von selbst; sie wird ein stehender Stammsatz, und das Austragen wird
+      ein Handgriff des Betreibers.
 - [ ] Was wird aus `next_cycle_end`? Nach Stufe 2 hat es keine Aufrufer mehr. Vorschlag:
       stehen lassen und den Kommentar auf „ohne Aufrufer" setzen, wie PROJ-96 es schon
       einmal getan hat.

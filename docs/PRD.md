@@ -74,6 +74,7 @@ Vienna Salsa Studio App ist eine Kunden-Self-Service-Plattform für die Tanzschu
 | P1 | Pass für eine Stilrichtung (Bachata-Pass) | Deployed |
 | P1 | Vorname und Nachname getrennt, Pflicht beim Registrieren | Deployed |
 | P1 | Showgruppe — Beitragsliste mit Haken je Zahlungszyklus | Deployed |
+| P1 | Barzahler im gemeinsamen Zyklus (getrennter Block, Zahlungsvermerk) | Planned |
 
 ## Success Metrics
 - 80%+ der Abo-Änderungen (Pause/Kündigung) laufen über Self-Service statt manuell
