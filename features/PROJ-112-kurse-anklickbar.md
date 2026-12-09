@@ -121,6 +121,9 @@ meiste davon passt klein hinter den Namen; der Rest ist einen Klick entfernt.
 - [ ] Sollen die Unterscheidungsangaben auch dort erscheinen, wo heute schon Zeit und
       Raum in eigenen Spalten stehen (etwa im Stundenplan)? Dort wäre es Wiederholung —
       zu beurteilen, wenn die drei Stellen im Gebrauch sind.
+- [ ] Wenn die Kursverwaltung eines Tages blättert (PROJ-35), muss der Link die richtige
+      Seite mittreffen. Heute lädt sie alle Kurse, der Fall tritt nicht ein — bei PROJ-35
+      mitzudenken.
 
 ## Decision Log
 
@@ -138,12 +141,116 @@ meiste davon passt klein hinter den Namen; der Rest ist einen Klick entfernt.
 <!-- Added by /architecture -->
 | Decision | Rationale | Date |
 |----------|-----------|------|
+| Ein gemeinsamer Baustein „Kurshinweis“ für alle drei Stellen | Dreimal gebaut läuft dreimal auseinander; beim nächsten Randfall müsste man an drei Stellen daran denken | 2026-12-09 |
+| Keine Migration, keine neuen Felder | Wochentag, Beginn und Raum stehen schon in der Datenbank. Gebraucht wird nur, dass die drei Seiten sie mitlesen — in derselben Abfrage, nicht in einer zusätzlichen je Zeile | 2026-12-09 |
+| Der Link nennt den Kurs zweimal: als Angabe und als Sprungmarke | Das Scrollen übernimmt dann der Browser. Weniger Technik, und ein kopierter Link verhält sich wie ein geklickter | 2026-12-09 |
+| Der genannte Kurs wird von der Filterregel ausgenommen, statt den Schalter „beendete zeigen“ umzulegen | Der Schalter ist Zustand im Browser. Aus der Adresse abgeleiteter Zustand veraltet beim nächsten Klick — genau die Falle, die BUG-2 in PROJ-110 war. Eine Ausnahme merkt sich nichts und kann deshalb nicht veralten | 2026-12-09 |
+| Echter Link mit neuem Tab statt Navigation im Code | Mittelklick und Rechtsklick funktionieren wie überall; der Bestätigen-Dialog wird gar nicht verlassen, die Eingabe bleibt | 2026-12-09 |
+| Keine neuen Pakete | Tabelle, Dialog, Abzeichen und Verlinkung sind vorhanden | 2026-12-09 |
 
 ---
 <!-- Sections below are added by subsequent skills -->
 
 ## Tech Design (Solution Architect)
-_To be added by /architecture_
+
+**In einem Satz:** Ein einziger, überall gleicher Baustein „Kurshinweis“ ersetzt an drei
+Stellen den nackten Kursnamen — und die Kursverwaltung lernt, einen genannten Kurs zu
+zeigen und hervorzuheben.
+
+### A) Aufbau der Oberfläche
+
+```
+Neuer, gemeinsamer Baustein: Kurshinweis
++-- Kursname, anklickbar, öffnet einen neuen Tab
+|   \-- ohne Kurs (gelöscht): nur Text, kein Link
++-- darunter klein: Wochentag · Beginn · Raum
+    \-- es steht nur da, was bekannt ist — nichts wird ergänzt
+
+Eingesetzt an drei Stellen:
+
+Buchungsanfragen  (/admin/buchungen)
++-- Liste der Anfragen ............. Kurshinweis je Zeile
++-- Bestätigen-Dialog .............. Kurshinweis über dem Formular
++-- Stapel-Vorschlagsliste ......... Kurshinweis je Zeile   (PROJ-48)
+
+Finanzüberblick   (/admin/finanzen)
++-- Kursliste ...................... Kurshinweis in der ersten Spalte
+
+Kurskosten        (/admin/finanzen/kurskosten)
++-- Tabelle ........................ Kurshinweis in der ersten Spalte
++-- Dialog „Kosten für …“ .......... Kurshinweis im Kopf
++-- Zeile eines gelöschten Kurses .. Name als Text, kein Link
+
+Ziel des Links: Kursverwaltung (/admin/kurse)
++-- die genannte Zeile ist hervorgehoben und wird angesprungen
++-- der genannte Kurs ist sichtbar, auch wenn er beendet ist
++-- unbekannte Kennung: Hinweis über der Liste, Liste öffnet normal
+```
+
+### B) Welche Angaben gebraucht werden
+
+Drei Angaben je Kurs: **Wochentag, Beginn, Raum.** Alle drei stehen schon in der
+Datenbank — im Stundenplan des Kurses und an seinem Raum. **Keine neue Tabelle, keine
+neue Spalte, keine Migration.**
+
+Was fehlt, ist, dass die drei Seiten sie mitlesen:
+
+| Stelle | Liest heute | Fehlt |
+|--------|-------------|-------|
+| Buchungsanfragen | Name und Preis des Kurses | Wochentag, Beginn, Raum |
+| Finanzüberblick | Wochentag (daraus werden die Termine gerechnet) | Beginn, Raum |
+| Kurskosten | Name und Kurszeitraum | Wochentag, Beginn, Raum |
+
+Jeweils dieselbe Abfrage, um ein paar Felder erweitert — **keine zusätzliche Abfrage je
+Zeile.** Das ist die Bedingung aus den Technical Requirements und der Grund, warum dieses
+Feature keine Seite langsamer macht.
+
+### C) Tech-Entscheidungen und warum
+
+**1. Ein gemeinsamer Baustein statt drei Mal dasselbe.** Der Kurshinweis sieht an allen
+drei Stellen gleich aus und verhält sich gleich. Dreimal gebaut würde er dreimal
+auseinanderlaufen, und beim nächsten Randfall (ein gelöschter Kurs, ein Kurs ohne
+Termin) müsste man an drei Stellen daran denken.
+
+**2. Das Anspringen macht der Browser, nicht die Anwendung.** Der Link nennt den Kurs
+zweimal: einmal als Angabe für die Seite — daraus entstehen Hervorhebung und der Hinweis
+bei unbekannter Kennung — und einmal als Sprungmarke. Das Scrollen zur Zeile erledigt der
+Browser dann von selbst. Das ist weniger Technik, es funktioniert ohne Umwege, und ein
+kopierter Link tut dasselbe wie ein geklickter.
+
+**3. Der genannte Kurs ist immer sichtbar — statt einen Schalter umzustellen.** Die
+Kursverwaltung verbirgt beendete Kurse hinter einem Schalter, und beendete Kurse sind im
+Finanzüberblick der Normalfall. Der naheliegende Weg wäre, diesen Schalter beim Öffnen
+umzulegen — und er wäre falsch: Der Schalter ist Zustand im Browser, und Zustand, der
+beim ersten Aufruf aus der Adresse abgeleitet wird, veraltet beim nächsten Klick. Genau
+diese Falle war BUG-2 in PROJ-110. Stattdessen bekommt die Filterregel eine Ausnahme:
+Der genannte Kurs wird gezeigt, was der Schalter auch sagt. Die Ausnahme kann nicht
+veralten, weil sie nichts sich merkt.
+
+**4. Neuer Tab über einen echten Link.** Kein Knopf, der im Code navigiert — dann
+funktionieren Mittelklick und Rechtsklick wie überall sonst, und im Bestätigen-Dialog
+bleibt die halb ausgefüllte Eingabe stehen, weil die Seite gar nicht verlassen wird.
+
+**5. Kein Link ohne Ziel.** Zwei Fälle, beide ausdrücklich: Eine Kostenzeile ohne Kurs
+(PROJ-110, BUG-3) bekommt keinen Link, weil es kein Ziel mehr gibt. Und eine Kennung, die
+es nicht gibt, führt zu einem Hinweis über der geöffneten Liste, nicht zu einer leeren
+Seite. Dieselbe Linie wie PROJ-92.
+
+**6. Keine neuen Pakete.** Tabelle, Abzeichen, Dialog und Link sind vorhanden.
+
+### D) Abhängigkeiten
+
+Keine neuen. Verwendet werden vorhandene Bausteine (shadcn/ui-Tabelle und -Dialog) und
+die Verlinkung von Next.js.
+
+### Was dieses Design nicht löst
+
+- **Kurse, die in Name, Tag, Beginn und Raum übereinstimmen** — zwei Staffeln im selben
+  Zeitfenster. Die unterscheidet erst der Klick, an Lehrkraft und Zeitraum. Genau deshalb
+  gibt es beides und nicht nur die Angaben in der Zeile.
+- **Eine blätternde Kursliste.** Heute lädt die Kursverwaltung alle Kurse, deshalb trifft
+  der Sprung immer. Kommt PROJ-35 (Pagination) irgendwann, muss der Link die richtige
+  Seite mittreffen — als Notiz in den Open Questions festgehalten.
 
 ## QA Test Results
 _To be added by /qa_
