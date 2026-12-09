@@ -1,6 +1,6 @@
 # PROJ-111: Gutschein — Dauerrabatt oder nur die erste Abbuchung
 
-## Status: Planned
+## Status: Architected
 **Created:** 2026-12-09
 **Last Updated:** 2026-12-09
 
@@ -12,9 +12,12 @@
 - Requires: PROJ-102 (Studierendenpreis endet) — die vorgemerkte Preisänderung
   (`pending_price`, `pending_price_old`, `pending_price_date`) und der nächtliche Lauf,
   der fällige Vormerkungen umstellt
-- Requires: PROJ-107 (Gemeinsame Zahlungszyklen) — der Beginn des Folgezyklus ist das
-  Datum der Vormerkung. **PROJ-107 ist noch In Progress**; ohne eingetragenen Folgezyklus
-  verweigert dieses Feature das Bestätigen (siehe Edge Cases)
+- Requires: PROJ-61 (Bankupload bestätigen) — die Bestätigung des Uploads ist der
+  Moment, in dem die Rechnungen entstehen. Genau dort endet der Rabatt
+- ~~Requires: PROJ-107 (Gemeinsame Zahlungszyklen)~~ — **mit dem Entwurf vom 2026-12-09
+  entfallen.** Der Rabatt endet nicht an einem Datum, sondern nach der ersten Abbuchung;
+  damit braucht dieses Feature keinen eingetragenen Folgezyklus und wartet nicht auf
+  PROJ-107
 
 ## Problem
 
@@ -92,37 +95,51 @@ Werbemittel, und was er verspricht, muss vorher feststehen.
 - [ ] Angenommen eine Anfrage trägt einen Gutschein „nur erste Abbuchung“, wenn ich den
       Dialog öffne, dann ist der Preis rabattiert vorgeschlagen und der Hinweis nennt
       den regulären Preis samt dem Datum, ab dem er gilt
-- [ ] Angenommen ich bestätige eine solche Anfrage, wenn das Abo entsteht, dann steht
-      der rabattierte Preis als Preis und der reguläre als Vormerkung zum Beginn des
-      nächsten Zahlungszyklus
-- [ ] Angenommen ich bestätige eine solche Anfrage, wenn ich danach das Dashboard
-      öffne, dann steht die bevorstehende Preisänderung in der Liste der vorgemerkten
-      Änderungen
+- [ ] Angenommen ich bestätige eine solche Anfrage, wenn das Abo entsteht, dann ist der
+      rabattierte Betrag sein Preis, und der reguläre Preis ist am Abo als der vermerkt,
+      der nach der ersten Abbuchung gilt — ohne Datum
+- [ ] Angenommen ich öffne die Kundenakte zu einem solchen Abo, wenn ich es ansehe, dann
+      steht dort, dass erst die erste Abbuchung rabattiert ist und welcher Preis danach
+      gilt
 - [ ] Angenommen ich bestätige mehrere Anfragen stapelweise (PROJ-48), wenn darunter
       eine mit „nur erste Abbuchung“ ist, dann entsteht ihre Vormerkung genauso wie beim
       einzelnen Bestätigen
 
 **Umstellen**
 
-- [ ] Angenommen ein Abo hat eine Vormerkung zum heutigen Tag, wenn der nächtliche Lauf
-      durchgeht, dann läuft das Abo ab jetzt zum regulären Preis und die Vormerkung ist
-      abgeräumt
+- [ ] Angenommen ein Abo mit Rabattmerker steht in einem Lastschriftlauf, wenn ich den
+      Bankupload bestätige, dann ist die Rechnung über den **rabattierten** Betrag — und
+      von diesem Moment an läuft das Abo zum regulären Preis, der Merker ist abgeräumt
+- [ ] Angenommen ein Lauf ist angelegt, aber noch nicht bestätigt, wenn ich ihn verwerfe
+      oder die Position entferne, dann bleibt der Rabatt erhalten — abgebucht ist erst,
+      was eine Rechnung hat
 - [ ] Angenommen die Verwaltung hat den Preis des Abos zwischenzeitlich von Hand
-      geändert, wenn die Vormerkung fällig wird, dann wird sie **nicht** angewendet —
-      ein Preis von Hand sticht eine Vormerkung (bestehende Regel aus PROJ-102)
-- [ ] Angenommen das Abo ist gekündigt oder pausiert, wenn die Vormerkung fällig wird,
-      dann wird sie nicht angewendet
-- [ ] Angenommen der Kunde sieht sein Profil, wenn eine Vormerkung besteht, dann stehen
-      alter Preis, neuer Preis und Datum dort — ohne weitere Arbeit, die Anzeige gibt es
-      seit PROJ-102
+      geändert, wenn die erste Abbuchung durchgeht, dann wird der Merker **nicht**
+      angewendet, sondern nur abgeräumt — ein Preis von Hand sticht den Merker
+      (dieselbe Regel wie in PROJ-102)
+- [ ] Angenommen das Abo ist gekündigt oder pausiert, wenn ein Lauf angelegt wird, dann
+      steht es nicht darin, und der Merker bleibt unangetastet
+- [ ] Angenommen der Kunde sieht sein Profil, wenn seine erste Abbuchung noch
+      rabattiert ist, dann steht dort der rabattierte Betrag **und** der Preis, der danach
+      gilt — ohne Datum, weil es keines gibt
 
 ## Edge Cases
 
-- **Kein Folgezyklus eingetragen.** Dann hat die Vormerkung kein Datum. Das Bestätigen
-  wird **verweigert**, mit der Begründung „Trage zuerst den nächsten Zahlungszyklus
-  ein“ und einem Link dorthin; die Anfrage bleibt offen. Ein Bestätigen ohne Vormerkung
-  wäre ein stiller Dauerrabatt — die gefährlichste der drei Möglichkeiten, weil niemand
-  davon erfährt.
+- ~~**Kein Folgezyklus eingetragen.**~~ **Entfallen am 2026-12-09.** Der Merker braucht
+  kein Datum, also auch keinen eingetragenen Zyklus. Das Bestätigen muss deshalb nichts
+  verweigern — der Fall, gegen den die Verweigerung schützen sollte (ein stiller
+  Dauerrabatt), kann so nicht mehr entstehen.
+- **Eingestiegen, kurz bevor der Zyklus endet.** Der ursprüngliche Entwurf hätte hier den
+  Rabatt verschluckt: Die Vormerkung zum nächsten Zyklusbeginn wäre fällig gewesen, bevor
+  überhaupt einmal abgebucht wurde. Mit dem Merker am Ereignis statt am Datum trägt die
+  erste Abbuchung den Rabatt, egal wann sie kommt.
+- **Rücklastschrift auf die erste Abbuchung.** Der Rabatt ist verbraucht: Die Rechnung ist
+  entstanden, das Abo läuft ab jetzt zum regulären Preis. Eine fehlgeschlagene Einziehung
+  ist ein Zahlungsvorgang und keine Preisfrage — nachzufordern ist der rabattierte Betrag
+  (PROJ-37).
+- **Gekündigt, bevor je abgebucht wurde.** Der Merker bleibt am Abo stehen und wirkt
+  nichts: Der reguläre Preis wird nie hergestellt, weil nie eingezogen wird. Harmlos, und
+  kein Grund für eine Aufräumung.
 - **Einstieg mitten im Zyklus.** Der Kunde zahlt für den Rest des Zyklus den vollen
   Preis (Regel aus PROJ-107) — und genau diese Abbuchung trägt den Rabatt. Ab dem
   nächsten Zyklusbeginn gilt der reguläre Preis.
@@ -134,13 +151,14 @@ Werbemittel, und was er verspricht, muss vorher feststehen.
 - **Gutschein wird zwischen Anfrage und Bestätigung ungültig** (abgelaufen, erschöpft,
   stillgelegt). Wie heute: Er wird nicht eingelöst, die Anfrage wird trotzdem
   bestätigt. Dann gibt es keinen Rabatt — und folglich auch keine Vormerkung.
-- **Der Kunde kündigt vor der Umstellung.** Die Vormerkung wird nicht angewendet, der
-  reguläre Preis wird nie abgebucht.
-- **Der Kunde steigt vor der Umstellung auf die Flatrate um** (PROJ-87/88). Das Upgrade
-  setzt einen eigenen Preis; die Vormerkung darf den nicht überschreiben. Die bestehende
-  Regel deckt das ab: Stimmt der Preis nicht mehr mit dem vorgemerkten alten Wert
-  überein, bleibt die Vormerkung liegen. **Zu prüfen**, dass sie dabei auch abgeräumt
-  wird und nicht ewig stehen bleibt.
+- **Der Kunde steigt vor der ersten Abbuchung auf die Flatrate um** (PROJ-87/88). Das
+  Upgrade setzt einen eigenen Preis; der Merker darf den nicht überschreiben. Deshalb
+  merkt sich das Abo **beide** Beträge — den rabattierten, den es gesetzt hat, und den
+  regulären. Stimmt der Preis nicht mehr mit dem rabattierten überein, wurde er von Hand
+  oder durch ein Upgrade geändert: Dann wird der Merker nur abgeräumt, nicht angewendet.
+  Dieselbe Regel, die in PROJ-102 schon gilt — und dort räumt sie auch wirklich ab, nicht
+  nur manchmal: `stelleFaelligeUm` löscht die Vormerkungsfelder außerhalb der Bedingung.
+  Der offene Punkt aus dem ersten Entwurf ist damit am Code beantwortet.
 - **Zwei Codes, ein Kunde.** Unverändert: Es wird höchstens einer eingelöst, und nur
   beim allerersten Abo.
 
@@ -155,8 +173,14 @@ Werbemittel, und was er verspricht, muss vorher feststehen.
 
 ## Open Questions
 - [ ] Soll die Gutscheinliste zählen, wie viele Abos gerade noch im Rabatt laufen (also
-      eine offene Vormerkung haben)? Wäre ein Nebenprodukt der Vormerkung und erst nach
+      einen offenen Merker haben)? Wäre ein Nebenprodukt des Merkers und erst nach
       der ersten Aktion zu beurteilen.
+- [ ] **Barzahler mit Gutschein „nur erste Abbuchung“.** Für sie entsteht keine
+      Rechnung aus einem Lastschriftlauf, der Merker bliebe also stehen und der Rabatt
+      endete nie. Heute ist das ohne Wirkung, weil ein Gutschein beim ersten Abo eingelöst
+      wird und Barzahler von Hand eingetragen werden (PROJ-82/84). Zu entscheiden, bevor
+      ein Barzahler je einen Code bekommt: Soll die Barzahlungserfassung den Merker
+      genauso abräumen? (Beim Entwurf am 2026-12-09 aufgefallen.)
 
 ## Decision Log
 
@@ -166,7 +190,8 @@ Werbemittel, und was er verspricht, muss vorher feststehen.
 | Die Art steht am Gutschein, nicht an der Buchung | Der Gutschein ist das Werbemittel; was er verspricht, muss vor der Weitergabe feststehen. An der Buchung wäre es eine Entscheidung der Verwaltung über den Kopf des Kunden hinweg | 2026-12-09 |
 | Den Rabatt trägt die **erste Abbuchung**, auch wenn das ein angebrochener Zyklus ist | Einfach zu erklären („Ihre erste Abbuchung ist günstiger“) und es mildert genau die Stelle, an der ein Neukunde heute am ehesten reklamiert: voller Preis für einen halben Zyklus | 2026-12-09 |
 | Keine eigene Benachrichtigung zum Ende des Rabatts | Der reguläre Preis war von Anfang an vereinbart, wird beim Buchen genannt und steht als Vormerkung im Profil. Eine eigene Art hätte eine Migration und zweisprachige Texte gekostet, ohne dem Kunden etwas Neues zu sagen | 2026-12-09 |
-| Ohne eingetragenen Folgezyklus wird das Bestätigen verweigert | Die Vormerkung braucht ein Datum. Bestätigen ohne Vormerkung wäre ein stiller Dauerrabatt — und still ist hier das Schlimmste. Der Fall ist selten, weil die Zyklen im Voraus eingetragen werden, und er ist mit einem Handgriff behoben | 2026-12-09 |
+| ~~Ohne eingetragenen Folgezyklus wird das Bestätigen verweigert~~ — **entfallen**, ersetzt durch die Zeile darunter | Die Verweigerung schützte davor, ohne Vormerkung zu bestätigen. Hängt der Rabatt am Ereignis statt am Datum, gibt es nichts mehr zu verweigern | 2026-12-09 |
+| Der Rabatt endet **nach der ersten Abbuchung**, nicht an einem Datum | Beim Entwurf kam heraus, dass die Vormerkung zum nächsten Zyklusbeginn den Rabatt in einem häufigen Fall verschluckt: Wer kurz vor Zyklusende einsteigt und für diesen Zyklus keinen Lauf mehr bekommt, wird erstmals im nächsten Zyklus abgebucht — da ist die Vormerkung schon fällig. Am Ereignis hält das Versprechen immer | 2026-12-09 |
 | Bestandsgutscheine sind „dauerhaft“, und das ist auch die Vorbelegung | So haben sie immer gewirkt; alles andere wäre eine rückwirkende Änderung an Zusagen, die draußen sind | 2026-12-09 |
 | Eine Änderung der Art wirkt nur nach vorn | Dieselbe Linie wie bei den Kurskosten in PROJ-110: Eine Änderung legt die Zukunft fest und lässt die Vergangenheit stehen | 2026-12-09 |
 | Genau zwei Werte, keine Stufen wie „die ersten drei Zyklen“ | Zwei Werte sind vorhersagbar und ohne neue Tabelle zu haben. Stufen wären eine eigene Spezifikation — wenn sich zeigt, dass sie gebraucht werden | 2026-12-09 |
@@ -175,12 +200,134 @@ Werbemittel, und was er verspricht, muss vorher feststehen.
 <!-- Added by /architecture -->
 | Decision | Rationale | Date |
 |----------|-----------|------|
+| Die Art ist ein Wert am Gutschein mit genau zwei erlaubten Inhalten, in der Datenbank abgesichert | Eine Prüfung nur in der Oberfläche hält nicht: Dieselbe Tabelle wird von der Gutscheinprüfung, vom Einlösen und vom Bestätigen gelesen. Bestandscodes bekommen „dauerhaft“ als Vorgabewert — so haben sie immer gewirkt | 2026-12-09 |
+| Umgestellt wird dort, wo die Rechnungen entstehen, und nicht im nächtlichen Lauf | „Abgebucht“ heißt in diesem Projekt genau eines: Die Bestätigung des Bankuploads hat aus den Positionen Rechnungen gemacht (PROJ-61). Das ist derselbe Vorgang, in dem auch die Vorabankündigungen eingereiht werden — eine Stelle, ein Schritt, keine zwei Wahrheiten | 2026-12-09 |
+| Ein Lauf, der verworfen oder korrigiert wird, verbraucht den Rabatt nicht | Dasselbe Kriterium von der anderen Seite: Vor der Bestätigung gibt es keine Rechnung, also ist nichts abgebucht. Hinge die Umstellung am Erzeugen der Bankdatei, kostete eine abgelehnte Datei den Kunden seinen Rabatt (PROJ-47) | 2026-12-09 |
+| Ein eigener Merker am Abo, nicht die Vormerkung aus PROJ-102 | Die Vormerkung hat ein Datum und einen einzigen Platz. Ohne Datum fiele sie dem nächtlichen Lauf nie zu, und der Platz ist belegt: Solange eine Vormerkung steht, kündigt PROJ-102 das Ende des Studierendenpreises nicht an. Zwei Dinge auf einem Platz wären eine Falle | 2026-12-09 |
+| Der Merker hält **beide** Beträge: den rabattierten und den regulären | Nur so ist beim Abbuchen zu erkennen, ob der Preis zwischenzeitlich von Hand oder durch ein Flatrate-Upgrade geändert wurde. Stimmt er nicht mehr, wird der Merker abgeräumt und nicht angewendet — dieselbe Regel wie in PROJ-102 | 2026-12-09 |
+| Der reguläre Preis kommt aus der Anfrage, nicht aus einer Rechnung zur Laufzeit | Es ist der Preis, der dem Kunden bei der Anfrage gezeigt wurde und seit damals feststeht (PROJ-41). Später nachzurechnen hieße, eine Zusage im Nachhinein zu verändern | 2026-12-09 |
+| Die Gutscheinprüfung für den Kunden muss neu angelegt werden, nicht geändert | `check_coupon_code` gibt eine feste Satzform zurück; um die Art mitzuliefern, ändert sich diese Form. Eine Datenbankfunktion lässt ihre Rückgabeform nicht ersetzen — sie muss fallen und neu entstehen. Das gehört in dieselbe Migration, sonst steht die Buchung zwischen zwei Fassungen | 2026-12-09 |
+| Die Kundenauskunft nennt keinen Termin, sondern „ab der zweiten Abbuchung“ | Es gibt kein Datum mehr, und das ist ehrlicher: Wann die zweite Abbuchung kommt, hängt am Zyklus und am Lauf. Ein genannter Termin wäre ein Versprechen, das die Anwendung nicht hält | 2026-12-09 |
+| Keine neue Benachrichtigungsart | `notification_queue.event_type` hat eine geprüfte Liste; eine neue Art kostet eine Migration und zweisprachige Texte. Der reguläre Preis steht beim Buchen und im Profil — eine Nachricht sagte nichts Neues | 2026-12-09 |
 
 ---
 <!-- Sections below are added by subsequent skills -->
 
 ## Tech Design (Solution Architect)
-_To be added by /architecture_
+
+**In einem Satz:** Der Gutschein bekommt eine Art, das Abo bekommt einen Merker „der
+reguläre Preis gilt nach der ersten Abbuchung“ — und abgeräumt wird dieser Merker genau
+dort, wo aus einer Lastschriftposition eine Rechnung wird.
+
+### A) Was wo hinzukommt
+
+```
+Gutscheine verwalten  (/admin/gutscheine)
++-- Formular .................... Auswahl: dauerhaft | nur erste Abbuchung
+|                                 (dauerhaft ist vorbelegt)
++-- Liste ....................... je Code ein Abzeichen mit der Art
+
+Kurs buchen  (Kundensicht)
++-- Gutscheinfeld ............... der Hinweis nennt bei „nur erste Abbuchung“
+                                  beide Beträge: rabattiert und regulär danach
+
+Buchungsanfragen  (/admin/buchungen)
++-- Bestätigen-Dialog ........... rabattierter Preis vorgeschlagen, dazu der
+|                                 Satz, welcher Preis ab der zweiten Abbuchung gilt
++-- Stapel-Vorschau ............. dieselbe Angabe je Zeile        (PROJ-48)
+
+Kundenakte  (/admin/kunden/…)
++-- Abo mit Rabatt .............. „erste Abbuchung rabattiert, danach X €“
+
+Mein Bereich  (Kundensicht, /profil)
++-- Abo mit Rabatt .............. derselbe Satz, ohne Datum
+
+Lastschrift  (/admin/lastschriften/…)
++-- Bankupload bestätigen ....... hier endet der Rabatt: Rechnung über den
+                                  rabattierten Betrag, Abo ab jetzt regulär
+```
+
+### B) Was gespeichert wird
+
+**Am Gutschein** eine Art: dauerhaft oder nur die erste Abbuchung. Genau zwei mögliche
+Inhalte, von der Datenbank erzwungen. Bestandscodes sind dauerhaft, weil sie es immer
+waren.
+
+**Am Abo**, und nur bei einem Gutschein der zweiten Art, zwei Beträge: der rabattierte,
+den das Abo gerade hat, und der reguläre, der nach der ersten Abbuchung gelten soll. Kein
+Datum. Warum zwei und nicht einer: Beim Abbuchen muss zu erkennen sein, ob der Preis
+inzwischen von Hand oder durch ein Flatrate-Upgrade geändert wurde. Steht dort nicht mehr
+der rabattierte Betrag, hat jemand anders entschieden — dann wird der Merker weggeräumt
+und **nicht** angewendet. Das ist dieselbe Regel, mit der PROJ-102 das Ende des
+Studierendenpreises absichert.
+
+Beide Beträge verschwinden in dem Moment, in dem die erste Rechnung entsteht. Ein Abo
+ohne Merker ist ein Abo mit einem Preis — nicht mehr und nicht weniger.
+
+**Keine neue Tabelle.** Zwei Spalten am Abo, eine am Gutschein.
+
+### C) Tech-Entscheidungen und warum
+
+**1. „Abgebucht“ ist in diesem Projekt kein Gefühl, sondern ein Zeitpunkt.** Eine
+Lastschriftdatei kann heruntergeladen, von der Bank abgelehnt, korrigiert und neu erzeugt
+werden; ein Lauf kann verworfen werden. Erst wenn der Betreiber bestätigt, dass die Bank
+die Datei angenommen hat, entstehen die Rechnungen — das war die ganze Absicht von
+PROJ-61. Genau dort endet der Rabatt. Hinge er am Erzeugen der Datei, würde eine
+abgelehnte Datei den Kunden seinen Rabatt kosten; hinge er am Datum, verfiele er bei
+jedem, der kurz vor Zyklusende einsteigt.
+
+**2. Ein eigener Merker, nicht die vorhandene Vormerkung.** Die Vormerkung aus PROJ-102
+braucht ein Datum, und sie hat nur einen Platz. Ohne Datum würde der nächtliche Lauf sie
+nie aufgreifen. Und wäre sie belegt, könnte PROJ-102 das Ende des Studierendenpreises
+nicht ankündigen — die Ankündigung setzt voraus, dass dort nichts steht. Ein studierender
+Neukunde mit Willkommensrabatt hätte zwei Dinge auf einem Platz gehabt.
+
+**3. Die Umstellung sitzt im selben Vorgang wie die Rechnungserstellung.** Nicht davor,
+nicht danach, nicht in einem zweiten Lauf, der es „nachher auch noch“ macht. Was in
+einem Schritt geschieht, kann nicht halb geschehen.
+
+**4. Was der Kunde liest, nennt keinen Termin.** „Ihre erste Abbuchung: 48 €, danach
+60 €“ statt „ab 29.01. 60 €“. Wann die zweite Abbuchung kommt, hängt am Zyklus und
+daran, wann der Betreiber einzieht. Ein Datum wäre ein Versprechen, das die Anwendung
+nicht in der Hand hat.
+
+**5. Der reguläre Preis ist der aus der Anfrage.** Er wurde dem Kunden beim Buchen gezeigt
+und steht seit damals fest (PROJ-41). Überschreibt der Betreiber den Vorschlag im Dialog,
+bleibt der reguläre Preis der aus der Anfrage — und trägt er genau den regulären Betrag
+ein, entsteht gar kein Merker, weil es nichts umzustellen gibt.
+
+**6. Die Gutscheinprüfung muss neu entstehen.** Sie liefert dem Kunden heute eine feste
+Satzform; die Art kommt hinzu, damit der Hinweis beim Buchen die Wahrheit sagen kann. Eine
+Datenbankfunktion lässt ihre Rückgabeform nicht einfach ersetzen — sie muss fallen und neu
+angelegt werden, in derselben Migration, damit die Buchung nie zwischen zwei Fassungen
+steht.
+
+**7. Eine Migration, und der Betreiber spielt sie ein.** Sie bringt die Art am Gutschein,
+die zwei Spalten am Abo, die neue Gutscheinprüfung und die Erweiterung der
+Rechnungserstellung. Erst einspielen, dann ausliefern — Code vor der Migration zeigt
+Fehler statt Gutscheinen.
+
+### D) Abhängigkeiten
+
+Keine neuen Pakete. Verwendet wird, was vorhanden ist: die Gutscheintabelle und ihre
+Prüfung (PROJ-15), der Preis aus der Anfrage (PROJ-41), die Regel „ein Preis von Hand
+sticht eine Vormerkung“ (PROJ-102), die Bestätigung des Bankuploads (PROJ-61) und die
+Preisanzeige im Profil.
+
+**PROJ-107 ist keine Voraussetzung mehr.** Das war im ersten Entwurf die unangenehmste
+Abhängigkeit — ein Feature, das auf ein noch unfertiges wartet. Mit dem Merker am Ereignis
+statt am Datum ist sie weg.
+
+### Was dieses Design nicht löst
+
+- **Mehr als eine rabattierte Abbuchung.** Der Merker kennt „bis zur ersten“ und sonst
+  nichts. „Die ersten drei Zyklen“ bräuchte einen Zähler und wäre ein eigenes Vorhaben.
+- **Ein Rabatt für Barzahler.** Wer kein Lastschriftmandat hat, kommt in keinem Lauf vor,
+  also entsteht für ihn keine Rechnung aus einem Lauf — der Merker würde ewig stehen und
+  der Rabatt nie endeten. Gutscheine gelten wie in PROJ-15 beim ersten Abo mit Mandat; für
+  Barzahler ist das eine offene Frage, nicht ein stiller Fehler.
+- **Der Blick von oben: wie viele Abos gerade noch im Rabatt laufen.** Wäre ein
+  Nebenprodukt des Merkers und steht als offene Frage in der Spezifikation.
 
 ## QA Test Results
 _To be added by /qa_
