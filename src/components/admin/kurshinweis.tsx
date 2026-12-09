@@ -84,8 +84,9 @@ export function Kurshinweis({
       target="_blank"
       rel="noreferrer"
       title={`${name} in der Kursverwaltung ansehen (neuer Tab)`}
-      /* Der ganze Block ist die Tippfläche, nicht nur die Namenszeile. */
-      className={cn("inline-block py-1", className)}
+      /* Der ganze Block ist die Tippfläche, nicht nur die Namenszeile — und
+         mindestens 44 px hoch, auch wenn die Angabenzeile fehlt (Projektnorm). */
+      className={cn("inline-flex min-h-11 flex-col justify-center py-1", className)}
     >
       {inhalt}
     </Link>
