@@ -85,7 +85,9 @@ export default async function ProfilePage() {
     supabase
       .from("subscriptions")
       .select(
-        "id, name, price, status, pending_status, pending_effective_date, pending_price, pending_price_old, pending_price_date, upgrade_requested_at, course_id, dance_style_id, dance_styles(name), courses(name, runs_until)"
+        // PROJ-111: Der Rabattmerker — der Kunde soll den Preis nach der ersten
+        // Abbuchung nachlesen koennen, ohne zu fragen.
+        "id, name, price, status, pending_status, pending_effective_date, pending_price, pending_price_old, pending_price_date, intro_price, intro_regular_price, upgrade_requested_at, course_id, dance_style_id, dance_styles(name), courses(name, runs_until)"
       )
       .eq("customer_id", user.id)
       .order("created_at", { ascending: true }),
@@ -312,6 +314,12 @@ export default async function ProfilePage() {
             neu: Number(s.pending_price),
             datum: s.pending_price_date,
           }
+        : null,
+    // PROJ-111: Ein Gutschein, der nur die erste Abbuchung senkt. Ohne Datum —
+    // wann die zweite Abbuchung kommt, haengt am Zyklus und am Lauf.
+    introRabatt:
+      s.intro_price !== null && s.intro_regular_price !== null
+        ? { preis: Number(s.intro_price), regulaer: Number(s.intro_regular_price) }
         : null,
     status: s.status,
     pendingStatus: s.pending_status,

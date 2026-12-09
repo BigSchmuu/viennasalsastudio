@@ -8,6 +8,8 @@
  * hat.
  */
 
+import { type IntroMerker, type Rabattart, introMerker } from "@/lib/gutscheine/rabattart";
+
 /**
  * Wie viele Buchungen ein Stapel höchstens umfassen darf.
  *
@@ -21,6 +23,8 @@ export type Gutschein = {
   code: string;
   discountType: "percent" | "fixed";
   discountAmount: number;
+  /** PROJ-111: dauerhaft oder nur die erste Abbuchung. */
+  scope: Rabattart;
 };
 
 /**
@@ -30,7 +34,10 @@ export type Gutschein = {
  * Preis, von dem sich rabattieren ließe. Jetzt hat sie einen, also gilt ein
  * Gutschein für beide Abo-Arten.
  */
-export function rabattierterPreis(grundpreis: number, gutschein: Gutschein): number {
+export function rabattierterPreis(
+  grundpreis: number,
+  gutschein: Pick<Gutschein, "discountType" | "discountAmount">
+): number {
   const ergebnis =
     gutschein.discountType === "percent"
       ? grundpreis * (1 - gutschein.discountAmount / 100)
@@ -56,6 +63,12 @@ export type Vorschlag = {
   /** `null`, wenn kein Preis zu ermitteln ist — dann darf der Stapel sie nicht anfassen. */
   preis: number | null;
   gutscheinCode: string | null;
+  /**
+   * PROJ-111: Bei einem Gutschein „nur erste Abbuchung" der Merker, der am Abo
+   * entsteht: der rabattierte Preis und der reguläre danach. `null` heißt, es
+   * ist nichts umzustellen.
+   */
+  intro: IntroMerker | null;
 };
 
 /**
@@ -79,6 +92,16 @@ export function vorschlagFuer(buchung: VorschlagsBuchung): Vorschlag {
     aboName: buchung.courseName,
     preis: preis ?? null,
     gutscheinCode: buchung.coupon?.code ?? null,
+    // Derselbe Merker, den der Einzelweg setzt — die Vorschau zeigt ihn, der
+    // Stapelvorgang schreibt ihn.
+    intro:
+      preis == null
+        ? null
+        : introMerker({
+            art: buchung.coupon?.scope ?? null,
+            preis,
+            regulaerPreis: grundpreis ?? null,
+          }),
   };
 }
 

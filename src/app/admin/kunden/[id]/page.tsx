@@ -67,7 +67,9 @@ export default async function CustomerDetailPage({
     supabase
       .from("subscriptions")
       .select(
-        "id, name, price, status, course_id, cycle_anchor_date, pending_status, pending_effective_date, cancellation_reason, cancellation_note, courses(runs_until)"
+        // PROJ-111: Der Rabattmerker gehoert in die Kundenakte — wer abrechnet,
+        // muss sehen, dass dieser Preis nur bis zur ersten Abbuchung gilt.
+        "id, name, price, status, course_id, cycle_anchor_date, pending_status, pending_effective_date, cancellation_reason, cancellation_note, intro_price, intro_regular_price, courses(runs_until)"
       )
       .eq("customer_id", id)
       .order("created_at", { ascending: true }),
@@ -141,6 +143,12 @@ export default async function CustomerDetailPage({
     pendingEffectiveDate: s.pending_effective_date,
     cancellationReason: s.cancellation_reason,
     cancellationNote: s.cancellation_note,
+    // Beide Betraege oder keiner — die Bedingung in der Datenbank sorgt dafuer,
+    // hier wird sie nur nicht unterlaufen.
+    intro:
+      s.intro_price !== null && s.intro_regular_price !== null
+        ? { preis: Number(s.intro_price), regulaer: Number(s.intro_regular_price) }
+        : null,
   }));
 
   const courses = coursesRes.data ?? [];

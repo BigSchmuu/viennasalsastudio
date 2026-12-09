@@ -27,7 +27,8 @@ import { useLocale, useTranslations } from "next-intl";
 import { buchungsHindernis } from "@/lib/bookings/hindernis";
 import type { ProbestundenStand } from "@/lib/bookings/probestunde";
 import { VORSCHAU_TAGE } from "@/lib/scheduling/kursanzeige";
-import { formatPrice, type StudioPricing } from "@/lib/pricing";
+import { formatPrice, planPrice, type StudioPricing } from "@/lib/pricing";
+import { rabattierterPreis } from "@/lib/bookings/stapel";
 import { TermsConsent } from "@/components/booking/terms-consent";
 import {
   Dialog,
@@ -179,6 +180,40 @@ export function BookingDialog({
   }, [couponCode]);
 
   const dropinPrice = wantsStudentPrice ? pricing.dropin.student : pricing.dropin.normal;
+
+  // PROJ-111: Senkt der Code den Beitrag dauerhaft oder nur die erste
+  // Abbuchung? Der Kunde muss das vor dem Absenden lesen koennen — sonst
+  // ueberrascht ihn die zweite Abbuchung. Steht der Tarif schon fest, nennt
+  // der Hinweis beide Betraege; sonst wenigstens die Regel.
+  const gutscheinHinweis = (() => {
+    if (!couponStatus?.valid || couponStatus.kind !== "coupon") return null;
+
+    if (couponStatus.scope === "permanent") {
+      return couponStatus.discountType === "percent"
+        ? t("couponValidPercent", { betrag: couponStatus.discountAmount })
+        : t("couponValidFixed", { betrag: formatPrice(couponStatus.discountAmount, locale) });
+    }
+
+    const grundpreis = desiredPlan
+      ? planPrice(pricing, desiredPlan, {
+          coursePrice: course.price,
+          student: wantsStudentPrice,
+          passPrice: course.passPrice,
+          passStudentPrice: course.passStudentPrice,
+        })
+      : null;
+
+    if (grundpreis !== null) {
+      return t("couponFirstChargeAmounts", {
+        erste: formatPrice(rabattierterPreis(grundpreis, couponStatus), locale),
+        regulaer: formatPrice(grundpreis, locale),
+      });
+    }
+
+    return couponStatus.discountType === "percent"
+      ? t("couponFirstChargePercent", { betrag: couponStatus.discountAmount })
+      : t("couponFirstChargeFixed", { betrag: formatPrice(couponStatus.discountAmount, locale) });
+  })();
 
   const showWaitlistForm =
     tab === "regular" &&
@@ -461,15 +496,11 @@ export function BookingDialog({
                         <p className="text-xs text-emerald-600">
                           {t("referralValid", { betrag: formatPrice(couponStatus.creditAmount, locale) })}
                         </p>
-                      ) : couponStatus?.valid ? (
-                        <p className="text-xs text-emerald-600">
-                          {couponStatus.discountType === "percent"
-                            ? t("couponValidPercent", { betrag: couponStatus.discountAmount })
-                            : t("couponValidFixed", {
-                                betrag: formatPrice(couponStatus.discountAmount, locale),
-                              })}
+                      ) : gutscheinHinweis ? (
+                        <p className="text-xs text-emerald-600" data-testid="gutschein-hinweis">
+                          {gutscheinHinweis}
                         </p>
-                      ) : couponStatus?.rateLimited ? (
+                      ) : couponStatus?.valid === false && couponStatus.rateLimited ? (
                         <p className="text-xs text-destructive">{t("couponRateLimited")}</p>
                       ) : couponStatus ? (
                         <p className="text-xs text-destructive">{t("couponInvalid")}</p>

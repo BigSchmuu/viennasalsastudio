@@ -1,6 +1,6 @@
 # PROJ-111: Gutschein — Dauerrabatt oder nur die erste Abbuchung
 
-## Status: Architected
+## Status: In Progress
 **Created:** 2026-12-09
 **Last Updated:** 2026-12-09
 
@@ -328,6 +328,71 @@ statt am Datum ist sie weg.
   Barzahler ist das eine offene Frage, nicht ein stiller Fehler.
 - **Der Blick von oben: wie viele Abos gerade noch im Rabatt laufen.** Wäre ein
   Nebenprodukt des Merkers und steht als offene Frage in der Spezifikation.
+
+## Implementation Notes
+
+**Migration** `supabase/migrations/20261209233000_proj111_gutschein_art_und_erste_abbuchung.sql`
+— am 2026-12-09 in die **Testdatenbank** eingespielt (Produktion folgt vor dem Push).
+Vier Teile:
+
+1. `coupons.discount_scope` (`not null default 'permanent'`, CHECK auf genau zwei Werte).
+   Bestandscodes sind damit dauerhaft, ohne dass eine Zeile angefasst wird.
+2. `subscriptions.intro_price` und `subscriptions.intro_regular_price`, dazu die Bedingung
+   `subscriptions_intro_beides_oder_nichts`: beide Beträge oder keiner, und der reguläre
+   nie unter dem rabattierten. Ein halber Merker ist in der Datenbank unmöglich.
+3. `check_coupon_code` fällt und entsteht neu mit `discount_scope` in der Rückgabe — die
+   Satzform einer Funktion lässt sich nicht ersetzen (Präzedenz: PROJ-44).
+4. `release_collection_run` bekommt nach `create_invoices_for_collection_run` zwei
+   UPDATEs: der erste stellt den regulären Preis her, wo `price` noch dem `intro_price`
+   entspricht (Cent-Spielraum 0,005); der zweite räumt alle übrigen Merker der
+   abgerechneten Abos ab, ohne den Preis anzufassen. Reihenfolge ist wesentlich — der
+   zweite trifft genau die Fälle, in denen der Preis von Hand oder durch ein
+   Flatrate-Upgrade geändert wurde. Beide Funktionen wurden Zeile für Zeile gegen ihre
+   vorherige Fassung geprüft, damit sich am Geldweg nichts anderes verschiebt.
+
+**Gemeinsamer Baustein** `src/lib/gutscheine/rabattart.ts`: die zwei Werte, die
+Aufschriften, `zuRabattart()` (Unbekanntes gilt als dauerhaft) und `introMerker()`. Die
+Regel, wann ein Merker entsteht, steht damit genau einmal — und wird vom Einzeldialog
+(Vorschau), vom einzelnen Bestätigen und vom Stapel aus derselben Quelle gelesen. 14
+Unit-Tests.
+
+**Verwaltung** (`/admin/gutscheine`): Auswahl im Anlege-Formular mit „Dauerrabatt“ als
+Vorbelegung und einem erklärenden Satz darunter; das Raster ging von fünf auf drei
+Spalten, damit sechs Felder nicht zerquetscht werden. In der Liste eine Spalte „Gilt“,
+in der die Art zugleich **umgestellt** werden kann — ein Bearbeitungsweg für Gutscheine
+gab es bisher nicht. Neue Server-Action `setCouponScope`, Validierung serverseitig gegen
+dieselben zwei Werte.
+
+**Kundensicht beim Buchen:** `checkCouponCode` liefert die Art mit. Steht der Tarif schon
+fest, nennt der Hinweis **beide** Beträge (`couponFirstChargeAmounts`), sonst wenigstens
+die Regel; der dauerhafte Fall sagt jetzt ausdrücklich „dauerhaft, Zyklus für Zyklus“.
+Fünf neue bzw. geänderte Texte in `messages/de.json` und `messages/en.json`.
+
+**Bestätigen:** Der Hinweis im Dialog rechnet mit dem Preis, der **gerade im Feld steht** —
+überschreibt der Betreiber den Vorschlag mit dem regulären Betrag, sagt die Zeile sofort,
+dass kein Merker entsteht. Der Stapel zeigt dieselbe Angabe je Zeile. Beide Wege schreiben
+den Merker am Abo; die Werte rechnet der Server neu aus, nicht der Bildschirm.
+
+**Der Merker folgt der tatsächlichen Einlösung.** `redeem_coupon_for_booking` gibt die
+eingelöste Zeile zurück; dieser Rückgabewert wurde bisher verworfen. Jetzt entscheidet er:
+Ein Gutschein, der zwischen Anfrage und Bestätigung ungültig wurde, erzeugt keinen
+Merker — genau wie im Edge Case beschrieben.
+
+**Anzeige:** Kundenakte („Erste Abbuchung rabattiert — danach X €“, unter dem Abo-Namen)
+und Kundenprofil (`introDiscountNotice`, über dem Kündigen-Knopf, ohne Datum).
+
+**Nebenbei:** `rabattierterPreis()` nimmt jetzt `Pick<Gutschein, …>` statt eines ganzen
+Gutscheins — der Rabatt rechnet ohne Code, und der Buchungsdialog hat keinen.
+
+**Geprüft:** `npx tsc --noEmit` sauber, `npm run lint` sauber, `npx vitest run src`
+1405/1405 (105 Dateien, +20 neu), `npm run build` erfolgreich. Gegen die Testdatenbank
+nachgewiesen: `first_charge` wird angenommen, ohne Angabe gilt `permanent`, ein dritter
+Wert wird mit SQLSTATE 23514 abgelehnt, Umstellen funktioniert — Probedaten restlos
+aufgeräumt.
+
+**Offen für die QA:** Der Geldweg (`release_collection_run`) ist noch nicht gegen die
+laufende Datenbank bewiesen — dazu braucht es eine Admin-Sitzung mit zweiter Stufe, also
+den Playwright-Lauf. Das ist der erste Punkt der QA.
 
 ## QA Test Results
 _To be added by /qa_

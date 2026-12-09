@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth/require-admin";
 import type { ActionResult } from "@/lib/actions/types";
 import { heuteInWien } from "@/lib/constants/zeitzone";
+import { RABATTART_VORGABE, istRabattart } from "@/lib/gutscheine/rabattart";
 
 export async function createCoupon(formData: FormData): Promise<ActionResult> {
   const code = String(formData.get("code") ?? "").trim();
@@ -11,12 +12,19 @@ export async function createCoupon(formData: FormData): Promise<ActionResult> {
   const discountAmountRaw = formData.get("discount_amount");
   const maxRedemptionsRaw = formData.get("max_redemptions");
   const expiresAt = String(formData.get("expires_at") ?? "").trim();
+  // PROJ-111: Fehlt das Feld (altes Formular, direkter Aufruf), gilt
+  // „dauerhaft“ — genau das, was ein Gutschein vor diesem Feature war.
+  const discountScopeRaw = formData.get("discount_scope");
+  const discountScope = discountScopeRaw === null ? RABATTART_VORGABE : String(discountScopeRaw);
 
   if (!code) {
     return { error: "Code ist erforderlich." };
   }
   if (discountType !== "percent" && discountType !== "fixed") {
     return { error: "Bitte einen Rabatt-Typ wählen." };
+  }
+  if (!istRabattart(discountScope)) {
+    return { error: "Bitte wählen, ob der Gutschein dauerhaft gilt." };
   }
   const discountAmount = discountAmountRaw === null || discountAmountRaw === "" ? NaN : Number(discountAmountRaw);
   if (Number.isNaN(discountAmount) || discountAmount <= 0) {
@@ -40,6 +48,7 @@ export async function createCoupon(formData: FormData): Promise<ActionResult> {
     code: code.toUpperCase(),
     discount_type: discountType,
     discount_amount: discountAmount,
+    discount_scope: discountScope,
     max_redemptions: maxRedemptions,
     expires_at: expiresAt || null,
   });
@@ -51,6 +60,28 @@ export async function createCoupon(formData: FormData): Promise<ActionResult> {
     return { error: "Gutschein konnte nicht angelegt werden." };
   }
 
+  revalidatePath("/admin/gutscheine");
+  return { success: true };
+}
+
+/**
+ * PROJ-111: Die Art eines Codes nachträglich umstellen. Sie wirkt nur nach vorn
+ * — wer den Code schon eingelöst hat, behält seinen Preis und seinen Merker am
+ * Abo. Dieselbe Linie wie bei den Kurskosten in PROJ-110: Eine Änderung legt
+ * die Zukunft fest und lässt die Vergangenheit stehen.
+ */
+export async function setCouponScope(couponId: string, scope: string): Promise<ActionResult> {
+  if (!istRabattart(scope)) {
+    return { error: "Unbekannte Gutschein-Art." };
+  }
+  const { supabase } = await requireAdmin();
+  const { error } = await supabase
+    .from("coupons")
+    .update({ discount_scope: scope })
+    .eq("id", couponId);
+  if (error) {
+    return { error: "Die Art konnte nicht geändert werden." };
+  }
   revalidatePath("/admin/gutscheine");
   return { success: true };
 }

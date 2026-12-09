@@ -1,9 +1,21 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { type Rabattart, zuRabattart } from "@/lib/gutscheine/rabattart";
 
 export type CouponCheckResult =
-  | { valid: true; kind: "coupon"; discountType: "percent" | "fixed"; discountAmount: number }
+  | {
+      valid: true;
+      kind: "coupon";
+      discountType: "percent" | "fixed";
+      discountAmount: number;
+      /**
+       * PROJ-111: Dauerhaft oder nur die erste Abbuchung. Der Kunde muss das
+       * vor dem Absenden lesen können — sonst überrascht ihn die zweite
+       * Abbuchung.
+       */
+      scope: Rabattart;
+    }
   | { valid: true; kind: "referral"; creditAmount: number }
   | { valid: false; rateLimited?: boolean };
 
@@ -42,5 +54,6 @@ export async function checkCouponCode(code: string): Promise<CouponCheckResult> 
     kind: "coupon",
     discountType: data.discount_type as "percent" | "fixed",
     discountAmount: Number(data.discount_amount),
+    scope: zuRabattart(data.discount_scope),
   };
 }

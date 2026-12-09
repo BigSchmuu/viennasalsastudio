@@ -150,6 +150,7 @@ export type Database = {
           code: string
           created_at: string
           discount_amount: number
+          discount_scope: string
           discount_type: string
           expires_at: string | null
           id: string
@@ -161,6 +162,7 @@ export type Database = {
           code: string
           created_at?: string
           discount_amount: number
+          discount_scope: string
           discount_type: string
           expires_at?: string | null
           id?: string
@@ -172,6 +174,7 @@ export type Database = {
           code?: string
           created_at?: string
           discount_amount?: number
+          discount_scope?: string
           discount_type?: string
           expires_at?: string | null
           id?: string
@@ -2443,6 +2446,8 @@ export type Database = {
           cycle_anchor_date: string
           dance_style_id: string | null
           id: string
+          intro_price: number | null
+          intro_regular_price: number | null
           name: string | null
           pending_effective_date: string | null
           pending_price: number | null
@@ -2465,6 +2470,8 @@ export type Database = {
           cycle_anchor_date?: string
           dance_style_id?: string | null
           id?: string
+          intro_price?: number | null
+          intro_regular_price?: number | null
           name?: string | null
           pending_effective_date?: string | null
           pending_price?: number | null
@@ -2487,6 +2494,8 @@ export type Database = {
           cycle_anchor_date?: string
           dance_style_id?: string | null
           id?: string
+          intro_price?: number | null
+          intro_regular_price?: number | null
           name?: string | null
           pending_effective_date?: string | null
           pending_price?: number | null
@@ -2978,6 +2987,7 @@ export type Database = {
         Returns: {
           code_kind: string
           discount_amount: number
+          discount_scope: string
           discount_type: string
           rate_limited: boolean
           valid: boolean

@@ -56,6 +56,7 @@ import {
 } from "@/lib/bookings/stapel";
 import { toast } from "sonner";
 import { KundenLink } from "@/components/admin/customers/kunden-link";
+import { type Rabattart, introMerker } from "@/lib/gutscheine/rabattart";
 
 const ALL_TYPES = "__all__";
 const ALLE_STATUS = "__alle__";
@@ -88,7 +89,13 @@ export type AdminBookingRow = {
   /** PROJ-42: `null` bei Buchungen von vor der Einführung der Zustimmung. */
   termsAcceptedAt: string | null;
   termsVersion: string | null;
-  coupon: { code: string; discountType: "percent" | "fixed"; discountAmount: number } | null;
+  /** PROJ-111: `scope` sagt, ob der Rabatt dauerhaft gilt oder nur die erste Abbuchung. */
+  coupon: {
+    code: string;
+    discountType: "percent" | "fixed";
+    discountAmount: number;
+    scope: Rabattart;
+  } | null;
 };
 
 function formatDiscount(coupon: NonNullable<AdminBookingRow["coupon"]>): string {
@@ -215,6 +222,19 @@ export function BookingManager({
       setLoadingId(null);
     }
   }
+
+  // PROJ-111: Was der Merker am Abo wird — mit dem Preis, der gerade im Feld
+  // steht. Überschreibt der Betreiber den Vorschlag mit genau dem regulären
+  // Betrag, gibt es nichts umzustellen, und der Hinweis sagt das sofort statt
+  // erst nach dem Bestätigen.
+  const introHinweis =
+    confirmTarget === null
+      ? null
+      : introMerker({
+          art: confirmTarget.coupon?.scope ?? null,
+          preis: Number(subPrice),
+          regulaerPreis: confirmTarget.price ?? confirmTarget.coursePrice,
+        });
 
   async function handleConfirmRegular() {
     if (!confirmTarget) return;
@@ -572,6 +592,13 @@ export function BookingManager({
                       bookingTypeLabel.dropin
                     )}
                     {vorschlag.gutscheinCode && ` · Gutschein ${vorschlag.gutscheinCode}`}
+                    {/* PROJ-111: Dieselbe Angabe wie beim einzelnen Bestätigen
+                        — ein Stapel darf nicht verschweigen, was er anlegt. */}
+                    {vorschlag.intro && (
+                      <span className="block">
+                        {`Nur die erste Abbuchung rabattiert — danach ${formatPrice(vorschlag.intro.regulaerPreis)}`}
+                      </span>
+                    )}
                   </span>
                 </span>
                 <span className="tabular-nums whitespace-nowrap">
@@ -656,6 +683,17 @@ export function BookingManager({
                   {(confirmTarget.price ?? confirmTarget.coursePrice) != null
                     ? ` — Preis bereits rabattiert vorgeschlagen (regulär ${formatPrice((confirmTarget.price ?? confirmTarget.coursePrice)!)}).`
                     : " — bitte beim Preis berücksichtigen."}
+                  {/* PROJ-111: Was der Betreiber hier zusagt, hängt an der Art
+                      des Gutscheins. „Dauerhaft" steht genauso da wie der
+                      reguläre Preis danach — sonst wäre nur eine der beiden
+                      Arten sichtbar. */}
+                  <span className="mt-1 block font-medium" data-testid="gutschein-art">
+                    {confirmTarget.coupon.scope === "permanent"
+                      ? "Dauerrabatt — der Beitrag bleibt gesenkt, Zyklus für Zyklus."
+                      : introHinweis === null
+                        ? "Nur die erste Abbuchung — bei diesem Preis ist nichts umzustellen, es entsteht kein Merker."
+                        : `Nur die erste Abbuchung über ${formatPrice(introHinweis.introPreis)} — ab der zweiten gilt ${formatPrice(introHinweis.regulaerPreis)}. Ein Datum gibt es nicht: Umgestellt wird, sobald die erste Abbuchung abgerechnet ist.`}
+                  </span>
                 </AlertDescription>
               </Alert>
             )}

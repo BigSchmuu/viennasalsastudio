@@ -89,6 +89,12 @@ export type MySubscriptionRow = {
    * das Abo selbst nicht lügt.
    */
   preisUmstellung: { alt: number; neu: number; datum: string } | null;
+  /**
+   * PROJ-111: Gutschein „nur erste Abbuchung". `preis` ist der laufende,
+   * rabattierte Betrag, `regulaer` gilt ab der zweiten Abbuchung — ohne Datum,
+   * weil es keines gibt.
+   */
+  introRabatt: { preis: number; regulaer: number } | null;
 };
 
 export type SubscriptionCourseOption = { id: string; name: string; runs_until?: string | null };
@@ -279,6 +285,17 @@ export function MySubscriptionsSection({
                 <p className="text-sm font-medium text-primary">{t("courseEnded")}</p>
               )}
               {hint && <p className="text-sm font-medium text-amber-600">{hint}</p>}
+              {/* PROJ-111: Derselbe Platz, dieselbe Begründung — nur ohne
+                  Datum. Wer gleich kündigen will, soll vorher lesen, was ab
+                  der zweiten Abbuchung gilt. */}
+              {subscription.introRabatt && (
+                <p className="text-sm font-medium text-amber-600" data-testid="intro-rabatt">
+                  {t("introDiscountNotice", {
+                    erste: formatPrice(subscription.introRabatt.preis),
+                    regulaer: formatPrice(subscription.introRabatt.regulaer),
+                  })}
+                </p>
+              )}
               {/* PROJ-102: Die Preisumstellung steht über dem Kündigen-Knopf,
                   weil genau der die Antwort darauf ist. */}
               {subscription.preisUmstellung && (

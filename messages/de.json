@@ -217,8 +217,11 @@
     "errFull": "Dieser Kurs ist mittlerweile voll. Bitte trage dich auf die Warteliste ein.",
     "errRole": "Diese Rolle ist für diesen Kurs aktuell nicht verfügbar. Bitte trage dich auf die Warteliste ein.",
     "danceRoleRequired": "Bitte wähle, ob du als Leader oder Follower tanzt.",
-    "couponValidPercent": "Gutschein gültig: {betrag}% Rabatt",
-    "couponValidFixed": "Gutschein gültig: {betrag} Rabatt",
+    "couponValidPercent": "Gutschein gültig: {betrag}% Rabatt — dauerhaft, Zyklus für Zyklus",
+    "couponValidFixed": "Gutschein gültig: {betrag} Rabatt — dauerhaft, Zyklus für Zyklus",
+    "couponFirstChargeFixed": "Gutschein gültig: {betrag} Rabatt auf die erste Abbuchung — danach gilt der reguläre Beitrag",
+    "couponFirstChargePercent": "Gutschein gültig: {betrag}% Rabatt auf die erste Abbuchung — danach gilt der reguläre Beitrag",
+    "couponFirstChargeAmounts": "Gutschein gültig: deine erste Abbuchung beträgt {erste} statt {regulaer} — ab der zweiten Abbuchung gilt wieder {regulaer} je Zyklus",
     "referralValid": "Empfehlungscode erkannt: {betrag} Guthaben nach deiner ersten Abbuchung.",
     "couponRateLimited": "Zu viele Code-Versuche. Bitte warte ein paar Minuten. Du kannst trotzdem ohne Code buchen.",
     "couponInvalid": "Dieser Code ist nicht gültig. Du kannst trotzdem ohne Code buchen.",
@@ -377,7 +380,8 @@
       "pending": "Solange eine Pause oder Kündigung aussteht, lässt sich nicht upgraden. Nimm sie zurück, wenn du stattdessen auf die Flatrate wechseln möchtest.",
       "preis": "Ein Upgrade auf die Flatrate ist derzeit nicht buchbar. Melde dich bei uns — wir richten es ein."
     },
-    "priceChangeNotice": "Ab {date} kostet dieses Abo {neu} statt {alt} je Zyklus — der Studierendenpreis gilt bis einschließlich 27 Jahre. Kündigst du vor {date}, wird der neue Beitrag nie abgebucht."
+    "priceChangeNotice": "Ab {date} kostet dieses Abo {neu} statt {alt} je Zyklus — der Studierendenpreis gilt bis einschließlich 27 Jahre. Kündigst du vor {date}, wird der neue Beitrag nie abgebucht.",
+    "introDiscountNotice": "Deine erste Abbuchung ist auf {erste} rabattiert — danach kostet dieses Abo {regulaer} je Zyklus. Ein Datum gibt es nicht: Umgestellt wird, sobald die erste Abbuchung abgerechnet ist."
   },
   "notifications": {
     "event": "Ereignis",

@@ -22,20 +22,20 @@ const basis: VorschlagsBuchung = {
 
 describe("PROJ-48: rabattierterPreis", () => {
   it("zieht Prozente ab", () => {
-    expect(rabattierterPreis(65, { code: "X", discountType: "percent", discountAmount: 20 })).toBe(52);
+    expect(rabattierterPreis(65, { discountType: "percent", discountAmount: 20 })).toBe(52);
   });
 
   it("zieht feste Beträge ab", () => {
-    expect(rabattierterPreis(65, { code: "X", discountType: "fixed", discountAmount: 15 })).toBe(50);
+    expect(rabattierterPreis(65, { discountType: "fixed", discountAmount: 15 })).toBe(50);
   });
 
   it("fällt nie unter null", () => {
     // Ein Gutschein über mehr als den Preis ergibt kein negatives Abo.
-    expect(rabattierterPreis(20, { code: "X", discountType: "fixed", discountAmount: 50 })).toBe(0);
+    expect(rabattierterPreis(20, { discountType: "fixed", discountAmount: 50 })).toBe(0);
   });
 
   it("rundet auf Cent", () => {
-    expect(rabattierterPreis(65, { code: "X", discountType: "percent", discountAmount: 33 })).toBe(43.55);
+    expect(rabattierterPreis(65, { discountType: "percent", discountAmount: 33 })).toBe(43.55);
   });
 });
 
@@ -56,7 +56,7 @@ describe("PROJ-48: vorschlagFuer", () => {
   it("rechnet einen Gutschein ein und weist ihn aus", () => {
     const vorschlag = vorschlagFuer({
       ...basis,
-      coupon: { code: "SOMMER20", discountType: "percent", discountAmount: 20 },
+      coupon: { code: "SOMMER20", discountType: "percent", discountAmount: 20, scope: "permanent" },
     });
     expect(vorschlag.preis).toBe(52);
     expect(vorschlag.gutscheinCode).toBe("SOMMER20");
@@ -143,5 +143,59 @@ describe("PROJ-48: stapelBericht", () => {
       "bestätigt"
     );
     expect(bericht).toBe("Keine Buchung bestätigt — 2 übersprungen.");
+  });
+});
+
+describe("PROJ-111: vorschlagFuer und der Rabattmerker", () => {
+  it("merkt bei „nur erste Abbuchung“ beide Beträge", () => {
+    const vorschlag = vorschlagFuer({
+      ...basis,
+      coupon: { code: "START20", discountType: "percent", discountAmount: 20, scope: "first_charge" },
+    });
+    expect(vorschlag.preis).toBe(52);
+    expect(vorschlag.intro).toEqual({ introPreis: 52, regulaerPreis: 65 });
+  });
+
+  it("merkt bei einem Dauerrabatt nichts", () => {
+    const vorschlag = vorschlagFuer({
+      ...basis,
+      coupon: { code: "SOMMER20", discountType: "percent", discountAmount: 20, scope: "permanent" },
+    });
+    expect(vorschlag.preis).toBe(52);
+    expect(vorschlag.intro).toBeNull();
+  });
+
+  it("merkt ohne Gutschein nichts", () => {
+    expect(vorschlagFuer(basis).intro).toBeNull();
+  });
+
+  it("merkt nichts, wenn der Rabatt am Preis nichts ändert", () => {
+    const vorschlag = vorschlagFuer({
+      ...basis,
+      coupon: { code: "NULL", discountType: "fixed", discountAmount: 0, scope: "first_charge" },
+    });
+    expect(vorschlag.preis).toBe(65);
+    expect(vorschlag.intro).toBeNull();
+  });
+
+  it("merkt nichts, wenn gar kein Preis zu ermitteln ist", () => {
+    const vorschlag = vorschlagFuer({
+      ...basis,
+      price: null,
+      coursePrice: null,
+      coupon: { code: "START20", discountType: "percent", discountAmount: 20, scope: "first_charge" },
+    });
+    expect(vorschlag.preis).toBeNull();
+    expect(vorschlag.intro).toBeNull();
+  });
+
+  it("merkt auch den Rückfall auf den Kurspreis als regulären Betrag", () => {
+    const vorschlag = vorschlagFuer({
+      ...basis,
+      price: null,
+      coupon: { code: "START10", discountType: "fixed", discountAmount: 10, scope: "first_charge" },
+    });
+    expect(vorschlag.preis).toBe(60);
+    expect(vorschlag.intro).toEqual({ introPreis: 60, regulaerPreis: 70 });
   });
 });

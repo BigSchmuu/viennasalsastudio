@@ -75,6 +75,12 @@ export type SubscriptionRow = {
   cancellationReason: string | null;
   cancellationNote: string | null;
   pendingEffectiveDate: string | null;
+  /**
+   * PROJ-111: Gutschein „nur erste Abbuchung" — der laufende Preis ist der
+   * rabattierte, `regulaer` gilt, sobald die erste Abbuchung abgerechnet ist.
+   * Kein Datum, weil es keines gibt.
+   */
+  intro: { preis: number; regulaer: number } | null;
 };
 
 function formatPrice(price: number): string {
@@ -188,6 +194,14 @@ export function SubscriptionManager({
                       <p className="text-xs font-normal text-primary">Kurs beendet — Umbuchen nötig</p>
                     )}
                     {pendingLabel && <p className="text-xs font-normal text-amber-600">{pendingLabel}</p>}
+                    {/* PROJ-111: Der Preis in der Zeile ist der rabattierte.
+                        Ohne diesen Satz sähe es aus wie ein Dauerpreis — und
+                        genau das war der Fehler, den dieses Feature behebt. */}
+                    {subscription.intro && (
+                      <p className="text-xs font-normal text-amber-600" data-testid="intro-rabatt">
+                        Erste Abbuchung rabattiert — danach {formatPrice(subscription.intro.regulaer)}
+                      </p>
+                    )}
                   </TableCell>
                   <TableCell>{formatPrice(subscription.price)}</TableCell>
                   <TableCell>

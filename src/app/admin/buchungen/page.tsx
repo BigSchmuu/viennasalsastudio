@@ -4,6 +4,7 @@ import { heuteInWien } from "@/lib/constants/zeitzone";
 import { PricingForm } from "@/components/admin/bookings/pricing-form";
 import { readStudioPricing } from "@/lib/pricing";
 import { bookingTypeValues, bookingStatusValues } from "@/lib/constants/booking";
+import { zuRabattart } from "@/lib/gutscheine/rabattart";
 
 const SORTABLE_COLUMNS = ["customer_name", "course_name", "chosen_date"] as const;
 
@@ -26,7 +27,7 @@ export default async function BuchungenPage({
       // PROJ-112: Wochentag, Beginn und Raum des Kurses mit derselben Abfrage —
       // zwei gleichnamige Kurse muessen hier zu unterscheiden sein, denn auf
       // dieser Zeile wird ein Abo angelegt.
-      "id, customer_id, course_id, type, status, chosen_date, desired_plan, note, price, wants_student_price, terms_accepted_at, terms_version, courses(name, price, course_schedule(weekday, start_time), rooms(name)), profiles(full_name, birthdate), coupons(code, discount_type, discount_amount, max_redemptions, redemption_count, expires_at, active)"
+      "id, customer_id, course_id, type, status, chosen_date, desired_plan, note, price, wants_student_price, terms_accepted_at, terms_version, courses(name, price, course_schedule(weekday, start_time), rooms(name)), profiles(full_name, birthdate), coupons(code, discount_type, discount_amount, discount_scope, max_redemptions, redemption_count, expires_at, active)"
     );
 
   // PostgREST sortiert über eine eingebettete Tabelle nur mit der Schreibweise
@@ -109,6 +110,9 @@ export default async function BuchungenPage({
             code: coupon.code,
             discountType: coupon.discount_type as "percent" | "fixed",
             discountAmount: Number(coupon.discount_amount),
+            // PROJ-111: Senkt der Code dauerhaft oder nur die erste
+            // Abbuchung? Davon haengt ab, was beim Bestaetigen entsteht.
+            scope: zuRabattart(coupon.discount_scope),
           }
         : null,
     };

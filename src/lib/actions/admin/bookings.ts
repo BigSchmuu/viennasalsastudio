@@ -6,6 +6,7 @@ import { enqueueAndDispatch, enqueueNotification } from "@/lib/notifications/dis
 import type { ActionResult } from "@/lib/actions/types";
 import { MAX_PRICE } from "@/lib/validations/booking";
 import { STAPEL_MAX } from "@/lib/bookings/stapel";
+import { introMerker, zuRabattart } from "@/lib/gutscheine/rabattart";
 
 export async function confirmRegularBooking(
   bookingId: string,
@@ -31,7 +32,11 @@ export async function confirmRegularBooking(
 
   const { data: booking } = await supabase
     .from("course_bookings")
-    .select("id, customer_id, type, status, course_id, desired_plan, chosen_date, wants_student_price, courses(dance_style_id)")
+    .select(
+      // PROJ-111: Der regulaere Preis (aus der Anfrage, sonst vom Kurs) und die
+      // Art des Gutscheins — beides braucht der Merker am Abo.
+      "id, customer_id, type, status, course_id, desired_plan, chosen_date, wants_student_price, price, courses(dance_style_id, price), coupons(discount_scope)"
+    )
     .eq("id", bookingId)
     .single();
 
@@ -44,7 +49,22 @@ export async function confirmRegularBooking(
   // relies on the subscription not existing yet. A coupon that's since
   // become invalid (expired/exhausted/deactivated) is silently not redeemed;
   // the booking still gets confirmed either way.
-  await supabase.rpc("redeem_coupon_for_booking", { p_booking_id: bookingId });
+  const { data: eingeloest } = await supabase.rpc("redeem_coupon_for_booking", {
+    p_booking_id: bookingId,
+  });
+
+  // PROJ-111: Der Merker folgt der tatsaechlichen Einloesung. Wurde der
+  // Gutschein nicht eingeloest (abgelaufen, aufgebraucht, stillgelegt, oder der
+  // Kunde hatte schon ein Abo), gab es kein Versprechen — dann entsteht auch
+  // kein Merker, selbst wenn der Betreiber den rabattierten Preis eintraegt.
+  const gutscheinEingeloest = (eingeloest ?? []).length > 0;
+  const intro = gutscheinEingeloest
+    ? introMerker({
+        art: zuRabattart(booking.coupons?.discount_scope),
+        preis: price,
+        regulaerPreis: booking.price ?? booking.courses?.price ?? null,
+      })
+    : null;
 
   const { data: subscription, error: subError } = await supabase
     .from("subscriptions")
@@ -64,6 +84,12 @@ export async function confirmRegularBooking(
       // sonst wüsste später niemand, dass dieser Rabatt mit 28 endet. Das
       // Kennzeichen an der Anfrage ist seit PROJ-101 altersgeprüft.
       student_price: booking.wants_student_price ?? false,
+      // PROJ-111: Zwei Betraege, kein Datum. Der rabattierte dient beim
+      // Abbuchen als Gegenprobe: Steht er nicht mehr im Preis, hat jemand von
+      // Hand oder ein Flatrate-Upgrade entschieden — dann wird der Merker nur
+      // abgeraeumt und nicht angewendet (dieselbe Regel wie in PROJ-102).
+      intro_price: intro?.introPreis ?? null,
+      intro_regular_price: intro?.regulaerPreis ?? null,
     })
     .select("id")
     .single();
@@ -237,7 +263,10 @@ export async function bestaetigeBuchungenStapel(
 
   const { data: buchungen, error: leseFehler } = await supabase
     .from("course_bookings")
-    .select("id, customer_id, type, status, course_id, desired_plan, chosen_date, wants_student_price, profiles(full_name), courses(dance_style_id)")
+    .select(
+      // PROJ-111: wie beim einzelnen Bestaetigen — Preis und Gutscheinart.
+      "id, customer_id, type, status, course_id, desired_plan, chosen_date, wants_student_price, price, profiles(full_name), courses(dance_style_id, price), coupons(discount_scope)"
+    )
     .in("id", eintraege.map((e) => e.buchungId));
 
   if (leseFehler) return { error: "Die Buchungen konnten nicht gelesen werden." };
@@ -264,7 +293,18 @@ export async function bestaetigeBuchungenStapel(
     if (buchung.type === "regular") {
       // Vor dem Abo einlösen: Die Prüfung im Gutschein-Vorgang verlässt sich
       // darauf, dass es noch kein Abo gibt.
-      await supabase.rpc("redeem_coupon_for_booking", { p_booking_id: buchung.id });
+      const { data: eingeloest } = await supabase.rpc("redeem_coupon_for_booking", {
+        p_booking_id: buchung.id,
+      });
+
+      // PROJ-111: derselbe Merker wie im Einzelweg, aus demselben Baustein.
+      const intro = (eingeloest ?? []).length
+        ? introMerker({
+            art: zuRabattart(buchung.coupons?.discount_scope),
+            preis: eintrag.preis,
+            regulaerPreis: buchung.price ?? buchung.courses?.price ?? null,
+          })
+        : null;
 
       const { data: abo, error: aboFehler } = await supabase
         .from("subscriptions")
@@ -279,6 +319,10 @@ export async function bestaetigeBuchungenStapel(
           cycle_anchor_date: buchung.chosen_date,
           // PROJ-102: wie oben — derselbe Vermerk beim stapelweisen Bestätigen.
           student_price: buchung.wants_student_price ?? false,
+          // PROJ-111: ebenso der Rabattmerker — ein Stapel darf nicht weniger
+          // festhalten als der Einzelweg.
+          intro_price: intro?.introPreis ?? null,
+          intro_regular_price: intro?.regulaerPreis ?? null,
         })
         .select("id")
         .single();

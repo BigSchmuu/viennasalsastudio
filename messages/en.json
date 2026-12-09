@@ -217,8 +217,11 @@
     "errFull": "This class has filled up in the meantime. Please join the waiting list.",
     "errRole": "That role isn't available for this class right now. Please join the waiting list.",
     "danceRoleRequired": "Please choose whether you dance as leader or follower.",
-    "couponValidPercent": "Voucher valid: {betrag}% off",
-    "couponValidFixed": "Voucher valid: {betrag} off",
+    "couponValidPercent": "Voucher valid: {betrag}% off — permanently, cycle after cycle",
+    "couponValidFixed": "Voucher valid: {betrag} off — permanently, cycle after cycle",
+    "couponFirstChargeFixed": "Voucher valid: {betrag} off your first charge — the regular rate applies after that",
+    "couponFirstChargePercent": "Voucher valid: {betrag}% off your first charge — the regular rate applies after that",
+    "couponFirstChargeAmounts": "Voucher valid: your first charge is {erste} instead of {regulaer} — from the second charge on it is {regulaer} per cycle again",
     "referralValid": "Referral code recognised: {betrag} credit after your first payment.",
     "couponRateLimited": "Too many code attempts. Please wait a few minutes. You can still book without a code.",
     "couponInvalid": "This code is not valid. You can still book without a code.",
@@ -377,7 +380,8 @@
       "pending": "While a pause or cancellation is pending, upgrading is not possible. Withdraw it if you would rather switch to the flat rate.",
       "preis": "Upgrading to the flat rate is currently unavailable. Get in touch — we will set it up."
     },
-    "priceChangeNotice": "From {date} this subscription costs {neu} instead of {alt} per cycle — the student rate applies up to and including age 27. Cancel before {date} and the new rate will never be collected."
+    "priceChangeNotice": "From {date} this subscription costs {neu} instead of {alt} per cycle — the student rate applies up to and including age 27. Cancel before {date} and the new rate will never be collected.",
+    "introDiscountNotice": "Your first charge is reduced to {erste} — after that this subscription costs {regulaer} per cycle. There is no date: it switches as soon as the first charge has been invoiced."
   },
   "notifications": {
     "event": "Event",
