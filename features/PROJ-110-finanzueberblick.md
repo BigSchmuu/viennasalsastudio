@@ -1,6 +1,6 @@
 # PROJ-110: Finanzüberblick — Einnahmen und Ausgaben gegenüberstellen
 
-## Status: Approved
+## Status: Deployed
 **Created:** 2026-12-08
 **Last Updated:** 2026-12-09
 
@@ -806,4 +806,46 @@ Kursnamen behalten — und eine vierte Migration, die der Betreiber einspielt.
 Der Betreiber nimmt sie sich nach diesem Commit vor.
 
 ## Deployment
-_To be added by /deploy_
+
+**Stand:** `db5c4b9` — **Deploy:** `dpl_Gyqidhzhn3WZKzGcdpuPhm53i2LN`, 2026-12-09
+12:15 (Wien), Bauzeit 55 s. Tag `v1.110.0-PROJ-110`. Der Bereich liegt unter
+`https://app.viennasalsastudio.at/admin/finanzen`, die beiden Pflegeseiten
+unter `/admin/finanzen/kurskosten` und `/admin/finanzen/ausgaben`.
+
+Wie bei PROJ-109 über die **Git-Anbindung**: Der Push auf `main` hat den Deploy
+von selbst ausgelöst. Alle vier Aliasse zeigen auf diesen Deploy,
+`viennasalsastudio-git-main-…` eingeschlossen — der Beleg, dass es ein echter
+Git-Deploy war und kein CLI-Wurf.
+
+Die Reihenfolge stimmte auch hier: Alle **drei** Migrationen waren vor dem
+Deploy eingespielt (Betreiber, Test **und** Produktion; die dritte am
+2026-12-09). Datenbank zuerst, Code danach — sonst hätte die Seite
+`finanz_einnahmen_je_tag` aufgerufen, bevor es die Funktion gibt.
+
+### Nachgeprüft gegen die Produktion
+- `/` antwortet mit **200**
+- `/admin/finanzen`, `/admin/finanzen/kurskosten` und `/admin/finanzen/ausgaben`
+  antworten einem anonymen Besucher mit **307** nach `/login?redirect=/admin`.
+  Das ist der Beweis, dass die drei Routen wirklich ausgeliefert sind (ein
+  fehlender Build hätte 404 ergeben, ein Serverfehler 500) **und** dass die
+  Wache greift
+- Keine neuen Umgebungsvariablen, also nichts in Vercel nachzutragen
+- Lint und Build liefen vor dem Push lokal durch; neun Commits, ausschließlich
+  PROJ-110
+
+**Was von hier aus nicht geprüft werden kann:** Die Ansicht selbst. Dafür wäre
+eine Anmeldung in der Produktion nötig, und Produktionsdaten bleiben außerhalb
+der Konversation (CLAUDE.md). Der erste Blick in den Bereich gehört dem
+Betreiber — am aussagekräftigsten der Vergleich der Kachel auf `/admin` mit der
+Einnahmensumme im Finanzüberblick für denselben Zeitraum: Dieselbe Zahl ist der
+Beleg, dass die eine Rechnung wirklich eine ist.
+
+### Noch offen
+- **BUG-3** aus dem QA-Lauf: `course_costs.course_id` hat `on delete cascade`.
+  Low, weil ein Kurs mit Buchung oder Abo ohnehin nicht löschbar ist. Braucht
+  eine Entscheidung des Betreibers und eine vierte Migration
+- Der gegenstandslose Edge Case „Kurs mit mehreren Terminen pro Woche“
+  gehört beim nächsten Durchgang aus der Spezifikation gestrichen
+  (`course_schedule.course_id` ist `unique`)
+- Die drei offenen Fragen oben (Export, Eingangsbelege, Gasttänzer) bleiben, wie
+  verabredet, nach dem ersten Monat im Gebrauch zu beantworten
