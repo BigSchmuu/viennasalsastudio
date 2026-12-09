@@ -77,7 +77,7 @@ Vienna Salsa Studio App ist eine Kunden-Self-Service-Plattform für die Tanzschu
 | P1 | Barzahler im gemeinsamen Zyklus (getrennter Block, Zahlungsvermerk) | Deployed |
 | P1 | Finanzüberblick — Einnahmen und Ausgaben gegenüberstellen | Deployed |
 | P1 | Gutschein — Dauerrabatt oder nur die erste Abbuchung | Planned |
-| P1 | Kurse anklickbar — von der Zahl zum Kurs | Planned |
+| P1 | Kurse anklickbar — von der Zahl zum Kurs | Deployed |
 
 ## Success Metrics
 - 80%+ der Abo-Änderungen (Pause/Kündigung) laufen über Self-Service statt manuell

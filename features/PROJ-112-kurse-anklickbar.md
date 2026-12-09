@@ -1,6 +1,6 @@
 # PROJ-112: Kurse anklickbar — von der Zahl zum Kurs
 
-## Status: Approved
+## Status: Deployed
 **Created:** 2026-12-09
 **Last Updated:** 2026-12-09
 
@@ -423,4 +423,22 @@ lässt die Liste unversehrt.
 - **Produktionsreif:** ja. Kein offener Befund; Lint, `tsc --noEmit` und `npm run build` sauber
 
 ## Deployment
-_To be added by /deploy_
+
+**Ausgeliefert am 2026-12-09.**
+
+| | |
+|---|---|
+| Produktion | `https://app.viennasalsastudio.at` |
+| Auslieferung | `dpl_G22j15EQJBW86neRpPSVHejr5ZaG` (Ready, Build 53 s) |
+| Stand | `4b4a40b` — fünf Commits, von der Spezifikation bis zur Behebung von BUG-1 |
+| Marke | `v1.112.0-PROJ-112` |
+
+**Keine Migration, keine neue Umgebungsvariable.** Das war die Bedingung, unter der dieses
+Feature ohne Vorarbeit des Betreibers ausgeliefert werden konnte: Wochentag, Beginn und
+Raum standen schon in der Datenbank.
+
+**Nach der Auslieferung geprüft:** Startseite, Kurskatalog und `/admin/kurse` antworten;
+`/admin/kurse?kurs=…` ohne Anmeldung leitet mit 307 auf `/login?redirect=/admin` — der
+neue Adressteil öffnet keinen Weg an der Anmeldung vorbei. Weiter wurde in der Produktion
+nicht nachgesehen: Dort liegen Kundendaten, und die haben in dieser Konversation nichts zu
+suchen.
