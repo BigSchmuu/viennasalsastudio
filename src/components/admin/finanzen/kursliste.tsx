@@ -28,7 +28,10 @@ export type KursErgebnis = {
  * Welcher Kurs sich trägt (PROJ-110).
  *
  * Sortiert nach Ergebnis, das schlechteste oben: Das ist die Zeile, zu der es
- * etwas zu entscheiden gibt.
+ * etwas zu entscheiden gibt. Davor stehen die Kurse, bei denen für einen Termin
+ * der Satz fehlt — ihr Ergebnis bleibt leer, weil es ohne die Kosten zu gut
+ * wäre und den Kurs ausgerechnet dorthin stellen würde, wo der Betreiber nach
+ * seinen besten sucht (QA-Befund BUG-1 zu PROJ-110).
  *
  * Zwei Zeilen stehen unter den Kursen, weil ihr Geld zu keinem Kurs gehört:
  * „nicht kursbezogen" (Tickets, Showgruppe) und „nicht zugeordnet"
@@ -48,9 +51,17 @@ export function Kursliste({
   einzelposten: number;
 }) {
   const ergebnis = (k: KursErgebnis) => k.einnahmen - k.miete - k.honorar;
+  // Fehlt für einen Termin der Satz, fehlen seine Kosten in der Zeile — ein
+  // Ergebnis daraus wäre zu gut und würde den Kurs empfehlen, über den gerade
+  // nichts bekannt ist. Solche Zeilen zeigen deshalb kein Ergebnis.
+  const unvollstaendig = (k: KursErgebnis) => k.termineOhneSatz > 0;
   const sortiert = [...kurse].sort(
-    (a, b) => ergebnis(a) - ergebnis(b) || a.name.localeCompare(b.name, "de")
+    (a, b) =>
+      Number(unvollstaendig(b)) - Number(unvollstaendig(a)) ||
+      (unvollstaendig(a) ? 0 : ergebnis(a) - ergebnis(b)) ||
+      a.name.localeCompare(b.name, "de")
   );
+  const termineOhneSatz = kurse.reduce((s, k) => s + k.termineOhneSatz, 0);
 
   const summeEinnahmen =
     kurse.reduce((s, k) => s + k.einnahmen, 0) + nichtKursbezogen + nichtZugeordnet;
@@ -67,7 +78,8 @@ export function Kursliste({
         <CardDescription>
           Nur Kurse mit Terminen oder Einnahmen im Zeitraum. Ein Flatrate- oder Pass-Beitrag
           wird gleichmäßig auf die Kurse verteilt, die am Tag des Zahlungseingangs belegt waren
-          — das schlechteste Ergebnis steht oben.
+          — das schlechteste Ergebnis steht oben. Kurse, bei denen Kosten fehlen, stehen noch
+          davor: zu ihnen lässt sich kein Ergebnis sagen.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -117,7 +129,7 @@ export function Kursliste({
                       {k.hatSaetze ? EUR.format(k.honorar) : "—"}
                     </TableCell>
                     <TableCell className="text-right font-medium tabular-nums">
-                      {EUR.format(ergebnis(k))}
+                      {unvollstaendig(k) ? "—" : EUR.format(ergebnis(k))}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -205,6 +217,20 @@ export function Kursliste({
                 Ergebnis. In den Spalten Miete und Honorar stehen sie nicht — diese beiden sind
                 aus den Kursterminen gerechnet.
               </p>
+            )}
+            {termineOhneSatz > 0 && (
+              <div className="mt-3 rounded-md border border-mango/40 bg-mango/10 px-3 py-2 text-xs">
+                <strong>
+                  {termineOhneSatz === 1
+                    ? "Bei einem Termin fehlen die Kosten"
+                    : `Bei ${termineOhneSatz} Terminen fehlen die Kosten`}
+                </strong>{" "}
+                — zu diesen Kursen steht deshalb kein Ergebnis, und die Summenzeile ist um den
+                fehlenden Betrag zu gut.{" "}
+                <Link href="/admin/finanzen/kurskosten" className="underline">
+                  Kurskosten nachtragen
+                </Link>
+              </div>
             )}
           </div>
         )}

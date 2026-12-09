@@ -1,6 +1,6 @@
 # PROJ-110: Finanzüberblick — Einnahmen und Ausgaben gegenüberstellen
 
-## Status: In Review
+## Status: Approved
 **Created:** 2026-12-08
 **Last Updated:** 2026-12-09
 
@@ -152,6 +152,8 @@
 | Rueckbuchungen und Stornos stehen in der Karte innerhalb der Lastschrift | Sonst nennt die Karte eine Lastschrift-Summe, die von der Dashboard-Kachel abweicht — zwei Zahlen mit demselben Namen | 2026-12-09 |
 | Die Ferien werden im Finanzbereich mit Fehlerwurf gelesen, nicht ueber `ladeFerien` | Die gemeinsame Lesestelle gibt bei einem Fehler eine leere Liste zurueck. Im Stundenplan ist das vorsichtig, hier gefaehrlich: Jeder Ferientermin wuerde Kosten erzeugen, die nie angefallen sind | 2026-12-09 |
 | Miete und Honorar sind nicht stilllegbar, nur umbenennbar | In sie fliessen die gerechneten Kurskosten; stillgelegt fehlte der groesste Teil der Ausgaben in der Aufschluesselung | 2026-12-09 |
+| Ein Kurs ohne vollständige Sätze zeigt kein Ergebnis, statt eines zu schätzen | Eine Zahl dort wäre zu gut und stellte den Kurs ausgerechnet dorthin, wo der Betreiber nach seinen besten sucht. Die Bedingung ist `termineOhneSatz > 0` und nicht „keine Sätze“ — sie trifft auch den halben Fall und verschont den Kurs ohne Termine im Fenster | 2026-12-09 |
+| Der Zeitraumfilter verwirft seinen Entwurf über einen `key`, nicht über `useEffect` | `react-hooks/set-state-in-effect` verbietet den Abgleich im Effekt, und ein Zustand, der einem Prop nachläuft, ist ein Zustand zu viel. Der Schlüssel behebt den Fehler für alle fünf Seiten mit diesem Filter, ohne eine Aufrufstelle anzufassen | 2026-12-09 |
 
 ---
 <!-- Sections below are added by subsequent skills -->
@@ -533,7 +535,8 @@ ein Umbenennen in „Saalmiete“ aendert nichts.
 - **44 Unit-Pruefungen** in `src/lib/finanzen/` gruen (13 neue): Tagessummen,
   verlustfreie Teilung eines Zeitraums, der Satz je Termin aus einem geladenen
   Fenster, Termine ohne Satz
-- **1362 Unit-Pruefungen** im ganzen Projekt gruen, darunter
+- **Die vollstaendige Vitest-Suite gruen** (1851 Pruefungen in 137 Dateien,
+  nachgemessen am 2026-12-09), darunter
   `tests/markup-verschachtelung.test.ts` — die Pruefung, die PROJ-109 zu spaet
   erwischt hat. Ein `span` um ein `Badge` in der Kategorienverwaltung war beim
   Schreiben entstanden und ist behoben; die Textsuche findet ihn bei
@@ -592,7 +595,7 @@ Alle Oberflächentests laufen im Modus `serial` unter dem Präfix `E2E110E` und 
 - [x] Ferientermin kostet nichts → Oberfläche „lässt einen Ferientermin nichts kosten" (eigener Ferieneintrag auf dem dritten Montag)
 - [x] Kursende schneidet die Termine ab → Oberfläche „zählt nur die Termine bis zum Kursende"
 - [x] „gültig ab" lässt die Zeiträume davor unverändert → DB „weist überlappende Kurskosten ab" und „lässt lückenlos anschließende Kurskosten zu", Bibliothek „nimmt je Termin den Satz, der an diesem Tag galt"
-- [ ] **BUG-1:** Ein Kurs ohne hinterlegte Kosten ist gekennzeichnet, und Miete und Honorar stehen als „—" — die **Ergebnis**-Spalte zeigt trotzdem eine Zahl und behauptet damit genau den Gewinn, den der Hinweis verhindern sollte
+- [x] **BUG-1, behoben am 2026-12-09:** Ein Kurs ohne hinterlegte Kosten ist gekennzeichnet, und Miete und Honorar stehen als „—" — die **Ergebnis**-Spalte zeigte trotzdem eine Zahl und behauptete damit genau den Gewinn, den der Hinweis verhindern sollte. Sie zeigt jetzt ebenfalls einen Strich, und die Zeile steht oben statt am profitabelsten Ende
 
 #### Einzelposten — 5/5
 - [x] Einmalige Ausgabe zählt an ihrem Datum → Oberfläche „trägt eine einmalige und eine monatliche Ausgabe ein" und „zeigt Einnahmen, Ausgaben und Ergebnis für den Zeitraum"
@@ -660,7 +663,7 @@ Keine Funde.
 
 ### Regression
 
-- [x] Vollständige Vitest-Suite: 1362 Tests grün (nach den Änderungen an `/admin` und `/admin/showgruppe`)
+- [x] Vollständige Vitest-Suite: **1851 Tests in 137 Dateien** grün (nach den Änderungen an `/admin` und `/admin/showgruppe`; der Lauf vom 2026-12-09)
 - [x] Die Navigationsprüfung aus PROJ-17 bleibt grün, obwohl ein Punkt dazugekommen ist
 - [x] Dashboard und Verlauf rechnen nach dem Umbau dieselbe Zahl wie der neue Bereich — das ist der Zweck des Features und ist eigens geprüft
 
@@ -682,6 +685,8 @@ Keine Funde.
 
 **Hinweis:** Der Oberflächentest „kennzeichnet einen Kurs ohne hinterlegte Kosten statt 0 € zu zeigen" ist grün — er prüft den Hinweis und die beiden Striche, nicht die Ergebnis-Spalte. Beim Beheben gehört eine Zusicherung für diese Zelle dazu.
 
+**Behoben am 2026-12-09** — siehe „Behebung der QA-Befunde“ unten.
+
 #### BUG-2 — „Laufender Monat" lässt alte Datumswerte in den Feldern stehen
 **Schwere:** Medium — **bestehender Fehler, nicht von PROJ-110 verursacht** (seit PROJ-17, `f49a7e7`, 2026-08-18)
 **Ort:** [period-filter.tsx:20-21](../src/components/admin/analytics/period-filter.tsx#L20-L21) und [period-filter.tsx:33-36](../src/components/admin/analytics/period-filter.tsx#L33-L36)
@@ -697,6 +702,8 @@ Keine Funde.
 **Ursache:** `useState(from)` und `useState(to)` setzen den Entwurf einmal beim Montieren. `resetToCurrentMonth` ruft `router.push(pathname)`, ändert also nur die Adresse; die Komponente bleibt montiert, und die Entwurfswerte bleiben stehen. Es ist der bekannte Fall „Zustand aus Prop initialisiert, dann veraltet" — die Felder bräuchten einen Abgleich auf die Props.
 
 **Reichweite:** Derselbe Filter steckt auf `/admin`, `/admin/barzahlungen`, `/admin/kuendigungen`, `/admin/probestunden` und `/admin/finanzen`. Eine Behebung in `period-filter.tsx` gilt für alle fünf.
+
+**Behoben am 2026-12-09** — siehe „Behebung der QA-Befunde“ unten.
 
 #### BUG-3 — Kurskosten verschwinden mit dem Kurs
 **Schwere:** Low
@@ -725,7 +732,78 @@ Kein Critical, kein High. Die Rechnung selbst stimmt an jeder geprüften Stelle,
 
 BUG-2 ist älter als dieses Feature und betrifft fünf Seiten; er gehört in einen eigenen Durchgang. BUG-3 ist eine Entscheidung, nicht ein Handgriff.
 
-**Status:** bleibt **In Review**, bis über BUG-1 entschieden ist.
+**Status am Ende des QA-Laufs:** **In Review**, bis über BUG-1 entschieden ist.
+
+**Nachtrag 2026-12-09:** Der Betreiber hat BUG-1 und BUG-2 beheben lassen, BUG-3
+nimmt er sich danach vor. Beide Behebungen sind geprüft — 38 von 38
+Oberflächentests über beide Profile grün, 1851 Vitest-Prüfungen grün. Damit ist
+kein Critical, kein High und kein Medium mehr offen: Status **Approved**. Siehe
+„Behebung der QA-Befunde“ unten.
+
+## Behebung der QA-Befunde
+
+**Am 2026-12-09, nach dem QA-Lauf.** Entscheidung des Betreibers: BUG-1 und
+BUG-2 jetzt, BUG-3 danach.
+
+### BUG-1 — kein Ergebnis ohne Kosten
+
+Drei Handgriffe in `src/components/admin/finanzen/kursliste.tsx`, alle an einer
+Bedingung: `termineOhneSatz > 0`. Das ist genauer als „kein Satz hinterlegt“ —
+es trifft auch den halben Fall, in dem ein Kurs Sätze hat, aber nicht für jeden
+Termin des Zeitraums, und es trifft **nicht** den Kurs ohne Termine im Fenster,
+bei dem nichts fehlt.
+
+1. **Die Ergebnis-Spalte zeigt „—“**, wo Kosten fehlen — dasselbe Zeichen wie
+   Miete und Honorar in derselben Zeile. Eine Zahl dort behauptete den Gewinn,
+   den der Hinweis an der Zeile gerade verneint.
+2. **Solche Zeilen stehen oben**, noch vor dem schlechtesten Ergebnis. Vorher
+   sortierte allein das Ergebnis, und ein Kurs ohne Kosten landete am
+   profitabelsten Ende — genau dort, wo der Betreiber nach seinen besten Kursen
+   sucht. Die Beschreibung der Karte sagt die Regel jetzt mit.
+3. **Die Summenzeile sagt selbst, dass sie zu gut ist:** ein Hinweis unter der
+   Tabelle nennt die Zahl der Termine ohne Satz und verlinkt die Kurskosten —
+   im selben Ton wie der Hinweis, den die Ausgabenkarte schon hatte.
+
+Die Zahlen daneben bleiben unberührt: Einnahmen, Miete und Honorar sind
+Tatsachen und werden weiter gezeigt. Offen bleibt allein, was ohne die Sätze
+offen ist.
+
+### BUG-2 — die Felder zeigen, was die Seite zeigt
+
+Der naheliegende Weg wäre ein `useEffect`, der die Felder auf die Props
+nachzieht. Den verbietet die Lint-Regel `react-hooks/set-state-in-effect` im
+Projekt, und zu Recht: Ein Zustand, der einem Prop nachläuft, ist ein Zustand zu
+viel.
+
+Stattdessen ein Schlüssel. `PeriodFilter` ist jetzt eine Hülle, die die Felder
+mit `key={`${from}|${to}`}` rendert — wechselt der Zeitraum, legt React die
+Felder neu an, und der Entwurf ist weg. Das ist der React-eigene Weg, Zustand
+bei einem Wechsel zu verwerfen, und er kommt ohne Änderung an den **fünf**
+Aufrufstellen aus: `/admin`, `/admin/barzahlungen`, `/admin/kuendigungen`,
+`/admin/probestunden` und `/admin/finanzen` haben den Fehler damit alle
+verloren, auch der, auf dem er seit PROJ-17 saß.
+
+Nebenwirkung, gewollt: Auch eine halbe Eingabe, die niemand abgeschickt hat,
+verschwindet beim Zeitraumwechsel. Sie wäre sonst die nächste Falle derselben
+Art.
+
+### Was die Behebung absichert
+
+| Prüfung | Was sie festhält |
+|---------|------------------|
+| `src/components/admin/analytics/period-filter.test.tsx` (6 Tests, **neu**) | Die Felder folgen einem Zeitraumwechsel ohne Neumontage, eine nicht abgeschickte Eingabe wird verworfen, „Laufender Monat“ erscheint nur bei eigenem Zeitraum, das verdrehte Datum meldet und schickt nichts ab |
+| `tests/PROJ-110-finanzueberblick.spec.ts` → „kennzeichnet einen Kurs ohne hinterlegte Kosten“ | Die Ergebnis-Zelle ist ein Strich, der Hinweis unter der Tabelle ist da, und die Zeile steht **über** dem Kurs mit Sätzen |
+| `tests/PROJ-110-finanzueberblick.spec.ts` → „wechselt den Zeitraum über den Filter“ | Nach „Laufender Monat“ stehen in den Feldern der erste und der letzte Tag des laufenden Monats |
+
+Die Prüfzahlen für PROJ-110 steigen damit auf **138**: 50 Datenbank, 50
+Bibliothek und Komponente (44 + 6 neue), 38 Oberfläche (19 je Profil).
+
+### BUG-3 bleibt offen
+
+`course_costs.course_id` hat weiter `on delete cascade`. Die Behebung braucht
+eine Entscheidung — Löschen verbieten oder Kostenzeile mit festgehaltenem
+Kursnamen behalten — und eine vierte Migration, die der Betreiber einspielt.
+Der Betreiber nimmt sie sich nach diesem Commit vor.
 
 ## Deployment
 _To be added by /deploy_

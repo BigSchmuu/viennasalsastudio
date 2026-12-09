@@ -6,15 +6,25 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-export function PeriodFilter({
-  from,
-  to,
-  isCustom,
-}: {
-  from: string;
-  to: string;
-  isCustom: boolean;
-}) {
+type Props = { from: string; to: string; isCustom: boolean };
+
+/**
+ * Der Zeitraumfilter (PROJ-17).
+ *
+ * Der Schlüssel ist die ganze Behebung von BUG-2: „Laufender Monat" und
+ * „Anwenden" wechseln nur die Adresse, die Komponente bleibt dabei montiert —
+ * und der einmal aus den Props gesetzte Entwurf blieb auf den alten Daten
+ * stehen. Wer danach „Anwenden" drückte, sprang ungewollt in den Zeitraum
+ * zurück, den er gerade verlassen hatte. Mit dem Schlüssel legt React die
+ * Felder beim Zeitraumwechsel neu an, und sie zeigen, was die Seite zeigt.
+ * (QA-Befund zu PROJ-110; der Fehler steckte seit PROJ-17 in allen fünf
+ * Seiten mit diesem Filter.)
+ */
+export function PeriodFilter({ from, to, isCustom }: Props) {
+  return <Felder key={`${from}|${to}`} from={from} to={to} isCustom={isCustom} />;
+}
+
+function Felder({ from, to, isCustom }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const [draftFrom, setDraftFrom] = useState(from);

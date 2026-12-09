@@ -74,6 +74,22 @@ function betrag(wert: number): RegExp {
   return new RegExp(`€\\s*${wert.toFixed(2).replace(".", ",")}`);
 }
 
+/**
+ * Der Zeitraum, den „Laufender Monat" herstellt — erster bis letzter Tag des
+ * laufenden Monats, dieselbe Rechnung wie `currentMonthPeriod`.
+ */
+function laufenderMonat(): { von: string; bis: string } {
+  const heute = new Date();
+  const iso = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
+      d.getDate()
+    ).padStart(2, "0")}`;
+  return {
+    von: iso(new Date(heute.getFullYear(), heute.getMonth(), 1)),
+    bis: iso(new Date(heute.getFullYear(), heute.getMonth() + 1, 0)),
+  };
+}
+
 async function raeumeAuf() {
   const { data: kategorien, error: katFehler } = await svc
     .from("expense_categories")
@@ -367,6 +383,22 @@ test.describe("PROJ-110 Finanzüberblick", () => {
     const zellen = zeile.getByRole("cell");
     await expect(zellen.nth(3)).toHaveText("—");
     await expect(zellen.nth(4)).toHaveText("—");
+    // Spalte 6 ist das Ergebnis. Stand dort die Einnahme, behauptete die Zeile
+    // reinen Gewinn für einen Kurs, über dessen Kosten nichts bekannt ist
+    // (BUG-1 aus dem ersten QA-Lauf, behoben am 2026-12-09).
+    await expect(zellen.nth(5)).toHaveText("—");
+    // Und die Summenzeile sagt selbst, dass sie zu gut ist.
+    await expect(page.getByText(/fehlen die Kosten/)).toBeVisible();
+
+    // Unvollständige Zeilen stehen oben. Sortiert allein nach Ergebnis landete
+    // dieser Kurs am profitabelsten Ende — genau dort, wo der Betreiber nach
+    // seinen besten Kursen sucht.
+    const zeilen = await page.getByRole("row").allInnerTexts();
+    const platzB = zeilen.findIndex((t) => t.includes(KURS_B));
+    const platzA = zeilen.findIndex((t) => t.includes(KURS_A));
+    expect(platzB, `${KURS_B} fehlt in der Liste`).toBeGreaterThan(-1);
+    expect(platzA, `${KURS_A} fehlt in der Liste`).toBeGreaterThan(-1);
+    expect(platzB, "Der Kurs ohne hinterlegte Kosten steht nicht oben").toBeLessThan(platzA);
   });
 
   test("zeigt Einnahmen, Ausgaben und Ergebnis für den Zeitraum", async ({ page }) => {
@@ -431,6 +463,17 @@ test.describe("PROJ-110 Finanzüberblick", () => {
 
     await expect(page).toHaveURL(new RegExp(`from=${MITTE_MAI.von}`), { timeout: 15_000 });
     await expect(page.getByTestId(`ausgabe-${KAT_REGEL}`), await meldungen(page)).toHaveCount(0);
+
+    // „Laufender Monat" wechselt nur die Adresse. Die Felder blieben dabei auf
+    // dem alten Zeitraum stehen, und der nächste Klick auf „Anwenden" sprang
+    // ungewollt dorthin zurück (BUG-2 aus dem ersten QA-Lauf, behoben am
+    // 2026-12-09 — der Fehler steckte seit PROJ-17 in allen fünf Seiten mit
+    // diesem Filter).
+    await page.getByRole("button", { name: "Laufender Monat" }).click();
+    await expect(page).not.toHaveURL(/from=/, { timeout: 15_000 });
+    const jetzt = laufenderMonat();
+    await expect(page.getByLabel("Von")).toHaveValue(jetzt.von);
+    await expect(page.getByLabel("Bis")).toHaveValue(jetzt.bis);
   });
 
   test("stellt eine stillgelegte Kategorie nicht mehr zur Wahl, zeigt sie aber weiter", async ({
