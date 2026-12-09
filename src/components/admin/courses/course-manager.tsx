@@ -118,6 +118,7 @@ export function CourseManager({
   initialLevel,
   initialDanceStyle,
   standardCoursePrice,
+  hervorgehoben = null,
 }: {
   courses: CourseRow[];
   danceStyles: SimpleOption[];
@@ -129,6 +130,11 @@ export function CourseManager({
   initialDanceStyle: string;
   /** PROJ-41: Standardpreis für Kursabos; `null`, wenn keiner gepflegt ist. */
   standardCoursePrice: number | null;
+  /**
+   * PROJ-112: Die Kennung des Kurses, den ein Link von anderswo zeigen soll.
+   * Er wird hervorgehoben — und er wird gezeigt, auch wenn er beendet ist.
+   */
+  hervorgehoben?: string | null;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -139,9 +145,20 @@ export function CourseManager({
   // bleibt aber auffindbar. Dieselbe Überlegung wie bei Events und Serien.
   const heute = new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Vienna" });
   const beendete = courses.filter((c) => c.runsUntil !== null && c.runsUntil < heute);
+  // PROJ-112: Der genannte Kurs ist immer dabei, auch wenn er beendet ist.
+  //
+  // Der naheliegende Weg wäre, `zeigeBeendete` beim Öffnen einzuschalten — und
+  // er wäre falsch: Das ist Zustand im Browser, und aus der Adresse
+  // abgeleiteter Zustand veraltet beim nächsten Klick (BUG-2 zu PROJ-110).
+  // Eine Ausnahme an der Filterregel merkt sich nichts und kann deshalb nicht
+  // veralten. Beendete Kurse sind überdies genau die, aus denen der
+  // Finanzüberblick herverlinkt.
   const sichtbareKurse = zeigeBeendete
     ? courses
-    : courses.filter((c) => c.runsUntil === null || c.runsUntil >= heute);
+    : courses.filter(
+        (c) => c.runsUntil === null || c.runsUntil >= heute || c.id === hervorgehoben
+      );
+  const genannterFehlt = hervorgehoben !== null && !courses.some((c) => c.id === hervorgehoben);
   const [deleteTarget, setDeleteTarget] = useState<CourseRow | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [waitlistTarget, setWaitlistTarget] = useState<CourseRow | null>(null);
@@ -240,6 +257,17 @@ export function CourseManager({
         )}
       </div>
 
+      {/* PROJ-112: Ein Link auf einen Kurs, den es nicht mehr gibt, darf nicht
+          ins Leere führen — dieselbe Linie wie PROJ-92. */}
+      {genannterFehlt && (
+        <Alert>
+          <AlertDescription>
+            Den aufgerufenen Kurs gibt es nicht mehr — vermutlich wurde er gelöscht. Darunter
+            stehen alle vorhandenen Kurse.
+          </AlertDescription>
+        </Alert>
+      )}
+
       {sichtbareKurse.length === 0 ? (
         <p className="text-sm text-muted-foreground py-8 text-center">
           {listFiltersActive ? "Keine Kurse gefunden." : "Noch keine Kurse vorhanden."}
@@ -262,7 +290,14 @@ export function CourseManager({
           </TableHeader>
           <TableBody>
             {sichtbareKurse.map((course) => (
-              <TableRow key={course.id}>
+              <TableRow
+                key={course.id}
+                /* PROJ-112: die Sprungmarke — das Scrollen macht der Browser. */
+                id={`kurs-${course.id}`}
+                className={
+                  course.id === hervorgehoben ? "bg-mango/10 outline outline-2 outline-mango" : undefined
+                }
+              >
                 <TableCell className="font-medium">{course.name}</TableCell>
                 <TableCell>{course.danceStyleName}</TableCell>
                 <TableCell>

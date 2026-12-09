@@ -23,7 +23,10 @@ export default async function BuchungenPage({
   let query = supabase
     .from("course_bookings")
     .select(
-      "id, customer_id, type, status, chosen_date, desired_plan, note, price, wants_student_price, terms_accepted_at, terms_version, courses(name, price), profiles(full_name, birthdate), coupons(code, discount_type, discount_amount, max_redemptions, redemption_count, expires_at, active)"
+      // PROJ-112: Wochentag, Beginn und Raum des Kurses mit derselben Abfrage —
+      // zwei gleichnamige Kurse muessen hier zu unterscheiden sein, denn auf
+      // dieser Zeile wird ein Abo angelegt.
+      "id, customer_id, course_id, type, status, chosen_date, desired_plan, note, price, wants_student_price, terms_accepted_at, terms_version, courses(name, price, course_schedule(weekday, start_time), rooms(name)), profiles(full_name, birthdate), coupons(code, discount_type, discount_amount, max_redemptions, redemption_count, expires_at, active)"
     );
 
   // PostgREST sortiert über eine eingebettete Tabelle nur mit der Schreibweise
@@ -82,6 +85,11 @@ export default async function BuchungenPage({
       customerId: b.customer_id,
       customerName: b.profiles?.full_name || "Unbenannt",
       courseName: b.courses?.name ?? "—",
+      // PROJ-112: Woran der Kurs zu erkennen ist.
+      courseId: b.course_id,
+      kursWochentag: b.courses?.course_schedule?.weekday ?? null,
+      kursBeginn: b.courses?.course_schedule?.start_time ?? null,
+      kursRaum: b.courses?.rooms?.name ?? null,
       type: b.type,
       status: b.status,
       chosenDate: b.chosen_date,

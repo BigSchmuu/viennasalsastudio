@@ -21,7 +21,9 @@ export default async function KurskostenPage() {
   const [kurseRes, saetzeRes] = await Promise.all([
     supabase
       .from("courses")
-      .select("id, name, runs_from, runs_until")
+      // PROJ-112: Wochentag, Beginn und Raum mit derselben Abfrage — damit
+      // zwei gleichnamige Kurse zu unterscheiden sind.
+      .select("id, name, runs_from, runs_until, course_schedule(weekday, start_time), rooms(name)")
       .order("name", { ascending: true })
       .limit(1000),
     ladeKostensaetze(supabase).catch((fehler) => {
@@ -49,6 +51,9 @@ export default async function KurskostenPage() {
       name: kurs.name,
       laeuftVon: kurs.runs_from,
       beendet: kurs.runs_until !== null && kurs.runs_until < heute,
+      wochentag: kurs.course_schedule?.weekday ?? null,
+      beginn: kurs.course_schedule?.start_time ?? null,
+      raum: kurs.rooms?.name ?? null,
       saetze,
       aktuell: satzAm(saetze, heute),
     };
@@ -64,6 +69,10 @@ export default async function KurskostenPage() {
       name: weg.name,
       laeuftVon: null,
       beendet: false,
+      // Vom Kurs ist nur der Name geblieben — mehr ist nicht zu sagen.
+      wochentag: null,
+      beginn: null,
+      raum: null,
       geloescht: true,
       saetze: weg.saetze,
       aktuell: weg.saetze[0] ?? null,

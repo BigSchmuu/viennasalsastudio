@@ -13,7 +13,14 @@ import { readStudioPricing } from "@/lib/pricing";
 export default async function CoursesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ level?: string; dance_style?: string; sort?: string; dir?: string }>;
+  searchParams: Promise<{
+    level?: string;
+    dance_style?: string;
+    sort?: string;
+    dir?: string;
+    /** PROJ-112: Der Kurs, den ein Link von anderswo zeigen soll. */
+    kurs?: string;
+  }>;
 }) {
   const params = await searchParams;
   const supabase = await createClient();
@@ -202,6 +209,7 @@ export default async function CoursesPage({
       standardCoursePrice={readStudioPricing(pricingRes.data).course.normal}
       initialLevel={isValidLevel ? params.level! : ""}
       initialDanceStyle={isValidDanceStyle ? params.dance_style! : ""}
+      hervorgehoben={params.kurs ?? null}
     />
   );
 }

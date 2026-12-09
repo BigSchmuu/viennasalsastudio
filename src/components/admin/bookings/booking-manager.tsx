@@ -22,6 +22,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Kurshinweis } from "@/components/admin/kurshinweis";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "@/components/ui/table";
 import { SortableHeader } from "@/components/admin/sortable-header";
@@ -68,6 +69,11 @@ export type AdminBookingRow = {
   customerId: string;
   customerName: string;
   courseName: string;
+  /** PROJ-112: Kennung und Unterscheidungsangaben des Kurses. */
+  courseId: string | null;
+  kursWochentag: number | null;
+  kursBeginn: string | null;
+  kursRaum: string | null;
   type: string;
   status: string;
   chosenDate: string;
@@ -451,7 +457,15 @@ export function BookingManager({
                   {booking.customerName}
                 </KundenLink>
               </TableCell>
-              <TableCell>{booking.courseName}</TableCell>
+              <TableCell>
+                <Kurshinweis
+                  kursId={booking.courseId}
+                  name={booking.courseName}
+                  wochentag={booking.kursWochentag}
+                  beginn={booking.kursBeginn}
+                  raum={booking.kursRaum}
+                />
+              </TableCell>
               <TableCell>{bookingTypeLabel[booking.type as keyof typeof bookingTypeLabel] ?? booking.type}</TableCell>
               <TableCell>{formatDate(booking.chosenDate)}</TableCell>
               <TableCell className="text-sm text-muted-foreground">
@@ -546,7 +560,17 @@ export function BookingManager({
                 <span>
                   <span className="block font-medium">{buchung.customerName}</span>
                   <span className="block text-muted-foreground">
-                    {buchung.type === "regular" ? vorschlag.aboName : bookingTypeLabel.dropin}
+                    {buchung.type === "regular" ? (
+                      <Kurshinweis
+                        kursId={buchung.courseId}
+                        name={vorschlag.aboName}
+                        wochentag={buchung.kursWochentag}
+                        beginn={buchung.kursBeginn}
+                        raum={buchung.kursRaum}
+                      />
+                    ) : (
+                      bookingTypeLabel.dropin
+                    )}
                     {vorschlag.gutscheinCode && ` · Gutschein ${vorschlag.gutscheinCode}`}
                   </span>
                 </span>
@@ -610,6 +634,20 @@ export function BookingManager({
           <DialogHeader>
             <DialogTitle>Abo anlegen und Buchung bestätigen</DialogTitle>
           </DialogHeader>
+          {/* PROJ-112: Welcher Kurs das ist, muss hier stehen — hier entsteht
+              das Abo. Der Link öffnet einen neuen Tab, damit der eingetippte
+              Preis nicht verloren geht. */}
+          {confirmTarget && (
+            <div className="text-sm">
+              <Kurshinweis
+                kursId={confirmTarget.courseId}
+                name={confirmTarget.courseName}
+                wochentag={confirmTarget.kursWochentag}
+                beginn={confirmTarget.kursBeginn}
+                raum={confirmTarget.kursRaum}
+              />
+            </div>
+          )}
           <div className="space-y-3">
             {confirmTarget?.coupon && (
               <Alert>

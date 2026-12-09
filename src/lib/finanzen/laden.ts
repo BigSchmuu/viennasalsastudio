@@ -27,7 +27,18 @@ export type Kategorie = {
 
 export type AusgabenZeile = Ausgabenposten & { notiz: string | null };
 
-export type KursTermine = {
+/**
+ * PROJ-112: Die Angaben, an denen zwei gleichnamige Kurse zu unterscheiden
+ * sind. Sie kommen mit derselben Abfrage mit — der Wochentag lag ohnehin
+ * schon vor, weil daraus die Termine gerechnet werden.
+ */
+export type Kursangaben = {
+  wochentag: number | null;
+  beginn: string | null;
+  raum: string | null;
+};
+
+export type KursTermine = Kursangaben & {
   kursId: string;
   name: string;
   /** Alle Termine im geladenen Fenster, chronologisch. */
@@ -35,7 +46,7 @@ export type KursTermine = {
   saetze: Kostensatz[];
 };
 
-export type KursZeile = Kurskosten & {
+export type KursZeile = Kurskosten & Kursangaben & {
   kursId: string;
   name: string;
   /** Hat der Kurs ueberhaupt einen Satz hinterlegt? */
@@ -224,7 +235,7 @@ export async function ladeKursTermine(
     supabase
       .from("courses")
       .select(
-        "id, name, runs_from, runs_until, course_schedule(weekday, course_schedule_pauses(pause_date))"
+        "id, name, runs_from, runs_until, course_schedule(weekday, start_time, course_schedule_pauses(pause_date)), rooms(name)"
       )
       .order("name", { ascending: true })
       .limit(1000),
@@ -254,6 +265,9 @@ export async function ladeKursTermine(
     return {
       kursId: kurs.id,
       name: kurs.name,
+      wochentag: plan?.weekday ?? null,
+      beginn: plan?.start_time ?? null,
+      raum: kurs.rooms?.name ?? null,
       termine,
       saetze: saetze.jeKurs.get(kurs.id) ?? [],
     };
@@ -271,6 +285,9 @@ export function kostenImZeitraum(
     return {
       kursId: kurs.kursId,
       name: kurs.name,
+      wochentag: kurs.wochentag,
+      beginn: kurs.beginn,
+      raum: kurs.raum,
       hatSaetze: kurs.saetze.length > 0,
       ...kostenFuerTermine(kurs.saetze, termine),
     };

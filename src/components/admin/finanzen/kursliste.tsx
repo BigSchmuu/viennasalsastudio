@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
+import { Kurshinweis } from "@/components/admin/kurshinweis";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
@@ -16,6 +17,10 @@ const EUR = new Intl.NumberFormat("de-AT", { style: "currency", currency: "EUR" 
 export type KursErgebnis = {
   kursId: string;
   name: string;
+  /** PROJ-112: die Unterscheidungsangaben — `null`, wo nichts bekannt ist. */
+  wochentag: number | null;
+  beginn: string | null;
+  raum: string | null;
   termine: number;
   termineOhneSatz: number;
   hatSaetze: boolean;
@@ -104,14 +109,22 @@ export function Kursliste({
                 {sortiert.map((k) => (
                   <TableRow key={k.kursId}>
                     <TableCell className="font-medium">
-                      {k.name}
-                      {k.termine > 0 && !k.hatSaetze && (
-                        <Link href="/admin/finanzen/kurskosten">
-                          <Badge variant="outline" className="ml-2 border-mango/60">
-                            keine Kosten hinterlegt
-                          </Badge>
-                        </Link>
-                      )}
+                      <div className="flex flex-wrap items-start gap-2">
+                        <Kurshinweis
+                          kursId={k.kursId}
+                          name={k.name}
+                          wochentag={k.wochentag}
+                          beginn={k.beginn}
+                          raum={k.raum}
+                        />
+                        {k.termine > 0 && !k.hatSaetze && (
+                          <Link href="/admin/finanzen/kurskosten" className="mt-1">
+                            <Badge variant="outline" className="border-mango/60">
+                              keine Kosten hinterlegt
+                            </Badge>
+                          </Link>
+                        )}
+                      </div>
                       {k.hatSaetze && k.termineOhneSatz > 0 && (
                         <span className="block text-xs text-muted-foreground">
                           {k.termineOhneSatz} von {k.termine} Terminen ohne Satz

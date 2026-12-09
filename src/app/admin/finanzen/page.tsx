@@ -143,6 +143,9 @@ export default async function FinanzenPage({
     .map((k) => ({
       kursId: k.kursId,
       name: k.name,
+      wochentag: k.wochentag,
+      beginn: k.beginn,
+      raum: k.raum,
       termine: k.termine,
       termineOhneSatz: k.termineOhneSatz,
       hatSaetze: k.hatSaetze,

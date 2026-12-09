@@ -17,6 +17,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { formatDate } from "@/lib/formatting";
+import { Kurshinweis, kursangabenText } from "@/components/admin/kurshinweis";
 
 const EUR = new Intl.NumberFormat("de-AT", { style: "currency", currency: "EUR" });
 
@@ -34,6 +35,10 @@ export type KurszeileKosten = {
   /** Kursbeginn — der Vorschlag fuer das erste „gueltig ab". */
   laeuftVon: string | null;
   beendet: boolean;
+  /** PROJ-112: die Unterscheidungsangaben — `null`, wo nichts bekannt ist. */
+  wochentag: number | null;
+  beginn: string | null;
+  raum: string | null;
   /**
    * Der Kurs ist gelöscht; von ihm ist nur der Name an der Kostenzeile
    * geblieben (PROJ-110, BUG-3).
@@ -103,6 +108,8 @@ export function KurskostenManager({
   // einem gelöschten Kurs, dessen letzte Aufzeichnung gerade entfernt wurde —
   // ein Dialog mit einem Satz, den es nicht mehr gibt, wäre eine Behauptung.
   const dialogKurs = offen ? (kurse.find((k) => k.kursId === offen.kursId) ?? null) : null;
+  // PROJ-112: Auch im Dialog muss stehen, welcher Kurs gemeint ist.
+  const dialogAngaben = dialogKurs ? kursangabenText(dialogKurs) : null;
 
   return (
     <div className="space-y-6">
@@ -173,17 +180,26 @@ export function KurskostenManager({
             {kurse.map((kurs) => (
               <TableRow key={kurs.kursId}>
                 <TableCell className="font-medium">
-                  {kurs.name}
-                  {kurs.beendet && (
-                    <Badge variant="outline" className="ml-2">
-                      beendet
-                    </Badge>
-                  )}
-                  {kurs.geloescht && (
-                    <Badge variant="outline" className="ml-2">
-                      Kurs gelöscht
-                    </Badge>
-                  )}
+                  <div className="flex flex-wrap items-start gap-2">
+                    {/* Ohne Kurs kein Link: Es gibt kein Ziel mehr (PROJ-112). */}
+                    <Kurshinweis
+                      kursId={kurs.geloescht ? null : kurs.kursId}
+                      name={kurs.name}
+                      wochentag={kurs.wochentag}
+                      beginn={kurs.beginn}
+                      raum={kurs.raum}
+                    />
+                    {kurs.beendet && (
+                      <Badge variant="outline" className="mt-1">
+                        beendet
+                      </Badge>
+                    )}
+                    {kurs.geloescht && (
+                      <Badge variant="outline" className="mt-1">
+                        Kurs gelöscht
+                      </Badge>
+                    )}
+                  </div>
                 </TableCell>
                 {kurs.aktuell ? (
                   <>
@@ -231,6 +247,9 @@ export function KurskostenManager({
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Kosten für {dialogKurs?.name}</DialogTitle>
+            {dialogAngaben && (
+              <p className="text-xs text-muted-foreground">{dialogAngaben}</p>
+            )}
             <DialogDescription>
               {dialogKurs?.geloescht
                 ? "Diesen Kurs gibt es nicht mehr. Die Sätze bleiben als Aufzeichnung dessen, was vereinbart war — in die Summen des Überblicks gehen sie nicht mehr ein."

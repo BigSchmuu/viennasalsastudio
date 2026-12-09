@@ -18,6 +18,9 @@ import {
 const KURS: KursTermine = {
   kursId: "k1",
   name: "Salsa 1",
+  wochentag: 0,
+  beginn: "19:00:00",
+  raum: "Saal 1",
   termine: ["2026-01-07", "2026-01-14", "2026-02-04", "2026-02-11"],
   saetze: [
     { gueltigAb: "2026-02-01", gueltigBis: null, miete: 30, honorar: 70 },

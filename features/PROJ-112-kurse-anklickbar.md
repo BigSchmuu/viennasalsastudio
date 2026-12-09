@@ -252,6 +252,37 @@ die Verlinkung von Next.js.
   der Sprung immer. Kommt PROJ-35 (Pagination) irgendwann, muss der Link die richtige
   Seite mittreffen — als Notiz in den Open Questions festgehalten.
 
+## Umsetzung (Frontend)
+
+**Am 2026-12-09**, Design am selben Tag freigegeben. Keine Migration, keine neue
+Server Action, kein neuer Endpunkt — die Arbeit verteilt sich auf einen neuen Baustein,
+vier erweiterte Abfragen und die Kursliste der Verwaltung.
+
+| Datei | Was sich geändert hat |
+|-------|------------------------|
+| `src/components/admin/kurshinweis.tsx` (**neu**) | Der gemeinsame Baustein: Name als Link in einem neuen Tab, darunter Wochentag · Beginn · Raum. Ohne Kurskennung bleibt der Name Text. Dazu zwei kleine, geprüfte Funktionen: `kursangabenText` (nennt nur, was bekannt ist) und `kursAdresse` (die Adresse mit Angabe und Sprungmarke) |
+| `src/app/admin/kurse/page.tsx` | Nimmt die Kurskennung aus der Adresse und reicht sie durch |
+| `src/components/admin/courses/course-manager.tsx` | Die Ausnahme an der Filterregel (der genannte Kurs ist immer sichtbar), die Sprungmarke an der Zeile, die Hervorhebung, und der Hinweis, wenn es den Kurs nicht mehr gibt |
+| `src/app/admin/buchungen/page.tsx` | Abfrage um Kurskennung, Stundenplan und Raum erweitert |
+| `src/components/admin/bookings/booking-manager.tsx` | Kurshinweis an drei Stellen: Zeile der Anfrage, Kopf des Bestätigen-Dialogs, Stapel-Vorschlagsliste |
+| `src/app/admin/finanzen/page.tsx`, `src/lib/finanzen/laden.ts`, `src/components/admin/finanzen/kursliste.tsx` | Beginn und Raum reisen mit den Terminen mit (der Wochentag war schon da), die Kursliste zeigt den Kurshinweis |
+| `src/app/admin/finanzen/kurskosten/page.tsx`, `src/components/admin/finanzen/kurskosten-manager.tsx` | Kurshinweis in der Zeile und die Angaben im Dialogkopf; die Zeile eines gelöschten Kurses bleibt ohne Link |
+
+**Nachgesehen statt angenommen:** Dass die verschachtelte Abfrage
+(Buchung → Kurs → Stundenplan) wirklich ein einzelnes Objekt liefert und nicht eine
+Liste, ist an der Testdatenbank geprüft — ebenso, dass ein Kurs **ohne** Stundenplanzeile
+dort `null` zurückgibt. Genau dieser Fall führt zur stillen Zeile ohne Angaben, und er
+kommt in den Daten vor.
+
+**Prüfungen:** 8 neue für den Baustein, 2 neue in den Kurskosten (Link vorhanden /
+gelöschter Kurs ohne Link). Gesamtlauf `src/`: **1385 Prüfungen in 104 Dateien grün**,
+Lint und Build durch.
+
+**Was noch nicht geprüft ist:** der Weg durch die Oberfläche — ob der Sprung in der
+Kursverwaltung wirklich bei der richtigen Zeile landet, ob die Hervorhebung zu sehen ist,
+ob der Preis im Bestätigen-Dialog einen Klick auf den Kurslink überlebt, und ob ein
+beendeter Kurs über den Link sichtbar wird. Das gehört in den QA-Lauf.
+
 ## QA Test Results
 _To be added by /qa_
 
