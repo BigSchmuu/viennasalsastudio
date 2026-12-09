@@ -395,7 +395,44 @@ laufende Datenbank bewiesen — dazu braucht es eine Admin-Sitzung mit zweiter S
 den Playwright-Lauf. Das ist der erste Punkt der QA.
 
 ## QA Test Results
-_To be added by /qa_
+
+**Zwischenstand vom 2026-12-10 — die QA ist begonnen, aber nicht fertig.**
+
+Fertig und grün:
+
+- **Datenbanktest** `tests/PROJ-111-gutschein-erste-abbuchung-db.test.ts`, **15/15**.
+  Damit ist der Geldweg bewiesen, der vorher nur behauptet war: Die Rechnung lautet auf
+  den rabattierten Betrag, das Abo läuft danach zum regulären Preis, der Merker ist
+  abgeräumt. Ein Preis von Hand sticht den Merker und wird nicht überschrieben. Ein
+  offener oder verworfener Lauf verbraucht den Rabatt nicht. Ein Abo außerhalb des Laufs
+  bleibt unangetastet. Dazu: beide CHECK-Bedingungen greifen, `check_coupon_code` liefert
+  die Art, und ohne Anmeldung antwortet sie gar nicht.
+- **E2E** `tests/PROJ-111-gutschein-art.spec.ts`, **13/13 auf Chromium**. Formular mit
+  Vorbelegung, Anlegen, Bestandscode als Dauerrabatt, Umstellen in der Liste; der
+  Kundenhinweis in beiden Arten und bei einem ungültigen Code; der Bestätigen-Dialog mit
+  beiden Beträgen und ohne Datum; der reguläre Preis nimmt den Merker sofort weg;
+  Kundenakte, Kundenprofil, Stapel — und dass eine nachträgliche Änderung der Art das
+  bestehende Abo in Ruhe lässt.
+- `npx tsc --noEmit`, `npm run lint`, `npx vitest run src` (1405/1405), `npm run build`.
+
+Noch offen:
+
+- **Mobile Safari** für die E2E-Suite (nur Chromium ist gelaufen).
+- Regressionsprüfung der angrenzenden Suiten, vor allem PROJ-15 (Gutscheine) und PROJ-48
+  (Stapel) — die Texte `couponValidPercent`/`couponValidFixed` haben einen Zusatz
+  bekommen, der bestehende Prüfungen als Präfix noch trifft, aber angesehen werden muss.
+- Sicherheitsdurchsicht (Red Team) und die Prüfung auf Konsolenfehler.
+- Ein Befund zum Festhalten, bevor er verloren geht: Eine **Listen-Einfügung** in
+  `coupons`, bei der nicht jede Zeile `discount_scope` nennt, scheitert — PostgREST
+  schreibt für die fehlende Spalte ausdrücklich NULL statt des Vorgabewerts. Die
+  Anwendung ist nicht betroffen (sie legt einzeln an und setzt die Art immer), aber ein
+  Skript oder ein Seed mit gemischten Zeilen läuft hier auf. Gefunden beim Aufbau der
+  E2E-Fixtures.
+- Der Text einer Abnahmebedingung weicht vom beschlossenen Entwurf ab: Sie verlangt im
+  Bestätigen-Dialog „den regulären Preis samt dem Datum, ab dem er gilt“. Ein Datum gibt
+  es nach der Entscheidung vom 2026-12-09 nicht mehr, und die Oberfläche sagt das
+  ausdrücklich. Die Zeile sollte beim Abschluss der QA nachgezogen werden.
+
 
 ## Deployment
 _To be added by /deploy_
