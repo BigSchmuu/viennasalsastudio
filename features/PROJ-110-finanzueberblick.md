@@ -540,19 +540,19 @@ ein Umbenennen in „Saalmiete“ aendert nichts.
   verschachtelten `span` nicht, also war Hinsehen noetig
 - `npm run build` und `npm run lint` ohne Befund; die drei neuen Adressen
   stehen im Build
-- **Fuenf neue Datenbankpruefungen** in
-  `tests/PROJ-110-finanzueberblick-db.test.ts` warten auf die dritte Migration:
-  Rechte, Gleichheit mit der Ansicht nach Art, Hinweiszeilen draussen,
-  Tageszuordnung, verlustfreie Teilung
+- **35 von 35 Datenbankpruefungen gruen** in
+  `tests/PROJ-110-finanzueberblick-db.test.ts` (fuenf neue fuer die
+  Tagessummen: Rechte, Gleichheit mit der Ansicht nach Art, Hinweiszeilen
+  draussen, Tageszuordnung, verlustfreie Teilung)
 
 ### Was der Betreiber einspielen muss
 
-`supabase/migrations/20261209120000_proj110_einnahmen_je_tag.sql` in **Test und
-Produktion**. Sie legt nur eine Funktion an und aendert keine Tabelle.
+`supabase/migrations/20261209120000_proj110_einnahmen_je_tag.sql` —
+**eingespielt in Test und Produktion am 2026-12-09.** Sie legt nur eine
+Funktion an und aendert keine Tabelle.
 
-**Bis sie eingespielt ist, zeigt der Finanzueberblick den Fehlertext und die
-Dashboard-Kachel einen Strich** — beides mit Absicht: Eine Seite, die ihre
-Zahlen nicht vollstaendig lesen kann, nennt hier keine.
+Damit sind alle drei Migrationen von PROJ-110 in beiden Datenbanken, und die
+35 Datenbankpruefungen laufen gruen. Der Bereich ist bereit fuer `/qa`.
 
 ## QA Test Results
 _To be added by /qa_
