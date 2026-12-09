@@ -939,13 +939,29 @@ Betreiber — am aussagekräftigsten der Vergleich der Kachel auf `/admin` mit d
 Einnahmensumme im Finanzüberblick für denselben Zeitraum: Dieselbe Zahl ist der
 Beleg, dass die eine Rechnung wirklich eine ist.
 
+### Nachlieferung: die Behebung von BUG-3
+
+**Stand:** `736fc41` — **Deploy:** `dpl_137zzmsxUi4QKGqYVAVp9JQKSJAw`,
+2026-12-09 16:30 (Wien), Bauzeit 57 s. Tag `v1.110.1-PROJ-110`.
+
+Die vierte Migration
+(`20261209180000_proj110_kurskosten_ueberleben_den_kurs.sql`) hat der Betreiber
+**vor** dem Push eingespielt, erst in der Testdatenbank (dort liefen danach alle
+Prüfungen grün), dann in der Produktion. Diese Reihenfolge war hier nicht
+Formsache: Die Kurskostenseite liest `course_name` mit und hätte vor der
+Migration ihren Fehlerhinweis statt der Liste gezeigt.
+
+Wieder über die Git-Anbindung — alle vier Aliasse zeigen auf diesen Deploy,
+`viennasalsastudio-git-main-…` eingeschlossen.
+
+Nachgeprüft gegen die Produktion: `/` antwortet **200**, die drei Finanzrouten
+antworten einem anonymen Besucher **307** nach `/login?redirect=/admin`. Das
+belegt, dass die Routen ausgeliefert sind und die Wache greift — **nicht**, dass
+die Kurskostenseite rendert: Dafür wäre eine Anmeldung in der Produktion nötig.
+Der Blick auf `/admin/finanzen/kurskosten` gehört dem Betreiber; steht die Liste
+da und nicht der Fehlerhinweis, ist die Migration angekommen.
+
 ### Noch offen
-- **BUG-3 ist behoben und geprüft, aber noch nicht ausgeliefert.** Die vierte
-  Migration (`20261209180000_proj110_kurskosten_ueberleben_den_kurs.sql`) liegt
-  in der **Testdatenbank**, alle Prüfungen sind dort grün. Es fehlt die
-  **Produktion**: Erst wenn sie dort eingespielt ist, darf der Commit gepusht
-  werden — der Push ist die Auslieferung, und die Kurskostenseite liest
-  `course_name` mit
 - Der gegenstandslose Edge Case „Kurs mit mehreren Terminen pro Woche“
   gehört beim nächsten Durchgang aus der Spezifikation gestrichen
   (`course_schedule.course_id` ist `unique`)
