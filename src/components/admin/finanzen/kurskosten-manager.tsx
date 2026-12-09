@@ -34,7 +34,12 @@ export type KurszeileKosten = {
   /** Kursbeginn — der Vorschlag fuer das erste „gueltig ab". */
   laeuftVon: string | null;
   beendet: boolean;
-  /** Absteigend nach „gültig ab". */
+  /**
+   * Der Kurs ist gelöscht; von ihm ist nur der Name an der Kostenzeile
+   * geblieben (PROJ-110, BUG-3).
+   */
+  geloescht?: boolean;
+  /** Absteigend nach „gültig ab“. */
   saetze: SatzZeile[];
   /** Der Satz, der heute gilt — null, wenn keiner hinterlegt ist. */
   aktuell: SatzZeile | null;
@@ -50,6 +55,11 @@ export type KurszeileKosten = {
  * Eine Änderung überschreibt nichts: Sie legt einen neuen Satz an und beendet
  * den vorigen am Tag davor. Deshalb bleibt ein vergangener Monat richtig, auch
  * wenn das Honorar heute ein anderes ist.
+ *
+ * Wird ein Kurs gelöscht, bleiben seine Sätze stehen und halten den Kursnamen
+ * fest (QA-Befund BUG-3). Sie stehen unten in der Liste als Aufzeichnung —
+ * gerechnet werden sie nicht mehr, denn die Termine sind mit dem Kurs
+ * verschwunden. Diese Zeile sagt das, statt es zu verschweigen.
  */
 export function KurskostenManager({
   kurse,
@@ -62,7 +72,8 @@ export function KurskostenManager({
   const [fehler, setFehler] = useState<string | null>(null);
   const [laeuft, starte] = useTransition();
 
-  const ohneSatz = kurse.filter((k) => k.aktuell === null && !k.beendet).length;
+  const ohneSatz = kurse.filter((k) => k.aktuell === null && !k.beendet && !k.geloescht).length;
+  const geloeschte = kurse.filter((k) => k.geloescht).length;
 
   function speichern(formData: FormData) {
     setFehler(null);
@@ -87,7 +98,11 @@ export function KurskostenManager({
   // Der gerade geöffnete Kurs, frisch aus der Liste: Nach dem Speichern kommen
   // die neuen Sätze als Eigenschaft herein, und der Dialog soll sie zeigen und
   // nicht den Stand von vorhin.
-  const dialogKurs = offen ? (kurse.find((k) => k.kursId === offen.kursId) ?? offen) : null;
+  //
+  // Ist die Zeile ganz verschwunden, schließt der Dialog. Das passiert bei
+  // einem gelöschten Kurs, dessen letzte Aufzeichnung gerade entfernt wurde —
+  // ein Dialog mit einem Satz, den es nicht mehr gibt, wäre eine Behauptung.
+  const dialogKurs = offen ? (kurse.find((k) => k.kursId === offen.kursId) ?? null) : null;
 
   return (
     <div className="space-y-6">
@@ -121,6 +136,24 @@ export function KurskostenManager({
         </Alert>
       )}
 
+      {geloeschte > 0 && (
+        <Alert>
+          <AlertDescription>
+            {geloeschte === 1
+              ? "Zu einem gelöschten Kurs liegen noch Kostensätze."
+              : `Zu ${geloeschte} gelöschten Kursen liegen noch Kostensätze.`}{" "}
+            Sie stehen unten in der Liste und bleiben als Aufzeichnung. In die Summen des
+            Überblicks gehen sie nicht mehr ein: Die Termine sind mit dem Kurs verschwunden,
+            und ohne Termine gibt es keine Kosten je Termin. Soll der Betrag weiter in der
+            Summe stehen, trage ihn als{" "}
+            <Link href="/admin/finanzen/ausgaben" className="underline">
+              Ausgabe
+            </Link>{" "}
+            ein.
+          </AlertDescription>
+        </Alert>
+      )}
+
       {kurse.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           Es gibt noch keine Kurse. Lege zuerst einen Kurs an.
@@ -144,6 +177,11 @@ export function KurskostenManager({
                   {kurs.beendet && (
                     <Badge variant="outline" className="ml-2">
                       beendet
+                    </Badge>
+                  )}
+                  {kurs.geloescht && (
+                    <Badge variant="outline" className="ml-2">
+                      Kurs gelöscht
                     </Badge>
                   )}
                 </TableCell>
@@ -180,7 +218,7 @@ export function KurskostenManager({
                       setOffen(kurs);
                     }}
                   >
-                    {kurs.aktuell ? "Ändern" : "Eintragen"}
+                    {kurs.geloescht ? "Sätze ansehen" : kurs.aktuell ? "Ändern" : "Eintragen"}
                   </Button>
                 </TableCell>
               </TableRow>
@@ -194,12 +232,13 @@ export function KurskostenManager({
           <DialogHeader>
             <DialogTitle>Kosten für {dialogKurs?.name}</DialogTitle>
             <DialogDescription>
-              Beide Beträge gelten je Termin. Ein neuer Satz beendet den vorigen am Tag davor —
-              die Zeiträume davor bleiben, wie sie gerechnet wurden.
+              {dialogKurs?.geloescht
+                ? "Diesen Kurs gibt es nicht mehr. Die Sätze bleiben als Aufzeichnung dessen, was vereinbart war — in die Summen des Überblicks gehen sie nicht mehr ein."
+                : "Beide Beträge gelten je Termin. Ein neuer Satz beendet den vorigen am Tag davor — die Zeiträume davor bleiben, wie sie gerechnet wurden."}
             </DialogDescription>
           </DialogHeader>
 
-          {dialogKurs && (
+          {dialogKurs && !dialogKurs.geloescht && (
             <form action={speichern} className="space-y-4">
               <input type="hidden" name="course_id" value={dialogKurs.kursId} />
               <div className="grid gap-3 sm:grid-cols-2">
@@ -279,9 +318,17 @@ export function KurskostenManager({
                   </li>
                 ))}
               </ul>
+              {dialogKurs.geloescht && (
+                <div className="mt-3 flex justify-end">
+                  <Button type="button" variant="ghost" onClick={() => setOffen(null)}>
+                    Schließen
+                  </Button>
+                </div>
+              )}
               <p className="mt-2 text-xs text-muted-foreground">
-                Einen Satz zu entfernen ändert die Vergangenheit: Die Termine in seinem Zeitraum
-                gelten danach als „keine Kosten hinterlegt“.
+                {dialogKurs.geloescht
+                  ? "Entfernen löscht die Aufzeichnung endgültig. An den Summen ändert das nichts — dort stand sie schon nicht mehr."
+                  : "Einen Satz zu entfernen ändert die Vergangenheit: Die Termine in seinem Zeitraum gelten danach als „keine Kosten hinterlegt“."}
               </p>
             </div>
           )}

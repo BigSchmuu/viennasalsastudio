@@ -492,7 +492,8 @@ export type Database = {
       }
       course_costs: {
         Row: {
-          course_id: string
+          course_id: string | null
+          course_name: string | null
           created_at: string
           created_by: string | null
           fee: number
@@ -503,6 +504,7 @@ export type Database = {
         }
         Insert: {
           course_id: string
+          course_name?: string | null
           created_at?: string
           created_by?: string | null
           fee?: number
@@ -512,7 +514,8 @@ export type Database = {
           valid_to?: string | null
         }
         Update: {
-          course_id?: string
+          course_id?: string | null
+          course_name?: string | null
           created_at?: string
           created_by?: string | null
           fee?: number

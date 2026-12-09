@@ -968,3 +968,139 @@ describe("Die Rechte an den neuen Tabellen", () => {
     expect(nachher).toBe(vorher);
   });
 });
+
+/**
+ * Kurskosten ueberleben den Kurs (QA-Befund BUG-3, Migration
+ * 20261209180000_proj110_kurskosten_ueberleben_den_kurs.sql).
+ *
+ * Vorher nahm `on delete cascade` die Saetze mit dem Kurs mit — lautlos.
+ * Jetzt bleibt die Zeile stehen und haelt den Kursnamen fest.
+ *
+ * Diese Pruefungen legen ihren eigenen Wegwerfkurs an und raeumen ihre
+ * verwaisten Zeilen selbst weg: Der globale `afterAll` raeumt `course_costs`
+ * ueber `course_id` auf, und genau diese Spalte ist hinterher leer.
+ */
+describe("Kurskosten, wenn der Kurs geloescht wird", () => {
+  const verwaiste: string[] = [];
+  const wegwerfKurse: string[] = [];
+  let raumId = "";
+
+  beforeAll(async () => {
+    const { data: raum } = await service.from("rooms").select("id").limit(1).single();
+    raumId = raum!.id;
+  });
+
+  afterAll(async () => {
+    // Beides unbedingt, nicht am Ende eines Tests: Scheitert eine Erwartung
+    // vorher, bleibt sonst ein Kurs liegen — und eine liegengebliebene Zeile
+    // verdirbt die naechsten Durchgaenge.
+    if (verwaiste.length > 0) {
+      await service.from("course_costs").delete().in("id", verwaiste);
+    }
+    if (wegwerfKurse.length > 0) {
+      await service.from("course_costs").delete().in("course_id", wegwerfKurse);
+      await service.from("courses").delete().in("id", wegwerfKurse);
+    }
+  });
+
+  /** Ein Kurs, der in diesem Block geloescht werden darf. */
+  async function wegwerfKurs(name: string): Promise<{ id: string; name: string }> {
+    const vollerName = `E2E110 ${name} ${marke}`;
+    const { data, error } = await service
+      .from("courses")
+      .insert({ name: vollerName, room_id: raumId, price: 60 })
+      .select("id")
+      .single();
+    if (error) throw new Error(`PROJ-110 Wegwerfkurs: ${error.message}`);
+    wegwerfKurse.push(data!.id);
+    return { id: data!.id, name: vollerName };
+  }
+
+  it("laesst die Kostenzeile stehen und haelt den Kursnamen fest", async () => {
+    const kurs = await wegwerfKurs("BUG3 bleibt");
+    const { data: satz, error: satzFehler } = await service
+      .from("course_costs")
+      .insert({ course_id: kurs.id, rent: 42, fee: 84, valid_from: "2024-03-01" })
+      .select("id")
+      .single();
+    expect(satzFehler, satzFehler?.message).toBeNull();
+    verwaiste.push(satz!.id);
+
+    const { error: loeschFehler } = await service.from("courses").delete().eq("id", kurs.id);
+    expect(loeschFehler, loeschFehler?.message).toBeNull();
+
+    const { data: danach } = await service
+      .from("course_costs")
+      .select("id, course_id, course_name, rent, fee, valid_from")
+      .eq("id", satz!.id)
+      .maybeSingle();
+
+    expect(danach, "Die Kostenzeile ist mit dem Kurs verschwunden").not.toBeNull();
+    expect(danach!.course_id).toBeNull();
+    expect(danach!.course_name).toBe(kurs.name);
+    // Die Betraege sind die Aufzeichnung — sie muessen unveraendert bleiben.
+    expect(Number(danach!.rent)).toBe(42);
+    expect(Number(danach!.fee)).toBe(84);
+    expect(danach!.valid_from).toBe("2024-03-01");
+  });
+
+  it("haelt den Namen bei mehreren Saetzen desselben Kurses fest", async () => {
+    const kurs = await wegwerfKurs("BUG3 zwei Saetze");
+    const { data: angelegt, error } = await service
+      .from("course_costs")
+      .insert([
+        { course_id: kurs.id, rent: 20, fee: 50, valid_from: "2024-01-01", valid_to: "2024-02-29" },
+        { course_id: kurs.id, rent: 25, fee: 60, valid_from: "2024-03-01" },
+      ])
+      .select("id");
+    expect(error, error?.message).toBeNull();
+    for (const z of angelegt ?? []) verwaiste.push(z.id);
+
+    await service.from("courses").delete().eq("id", kurs.id);
+
+    const { data: danach } = await service
+      .from("course_costs")
+      .select("course_id, course_name")
+      .in("id", (angelegt ?? []).map((z) => z.id));
+
+    expect(danach).toHaveLength(2);
+    for (const zeile of danach ?? []) {
+      expect(zeile.course_id).toBeNull();
+      expect(zeile.course_name).toBe(kurs.name);
+    }
+  });
+
+  it("laesst eine neue Kostenzeile ohne Kurs nicht zu", async () => {
+    // Leer werden darf `course_id` nur durch das Loeschen des Kurses, nie
+    // durch eine Eingabe. Der Typ verlangt eine Kennung; die Datenbank muss
+    // auch dann noch halten, wenn sie jemand umgeht.
+    const { data, error } = await service
+      .from("course_costs")
+      .insert({
+        course_id: null as unknown as string,
+        course_name: "E2E110 Niemand",
+        rent: 10,
+        fee: 10,
+        valid_from: "2024-03-01",
+      })
+      .select("id");
+    if (data?.[0]) verwaiste.push(data[0].id);
+    expect(error?.message).toMatch(/course cost needs a course/);
+  });
+
+  it("laesst die Verknuepfung nicht leeren, solange kein Name festgehalten ist", async () => {
+    const kurs = await wegwerfKurs("BUG3 ohne Namen");
+    const { data: satz } = await service
+      .from("course_costs")
+      .insert({ course_id: kurs.id, rent: 5, fee: 5, valid_from: "2024-03-01" })
+      .select("id")
+      .single();
+    verwaiste.push(satz!.id);
+
+    const { error } = await service
+      .from("course_costs")
+      .update({ course_id: null })
+      .eq("id", satz!.id);
+    expect(error?.message).toMatch(/course_costs_kurs_bekannt/);
+  });
+});

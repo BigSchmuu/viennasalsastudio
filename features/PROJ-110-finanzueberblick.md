@@ -154,6 +154,9 @@
 | Miete und Honorar sind nicht stilllegbar, nur umbenennbar | In sie fliessen die gerechneten Kurskosten; stillgelegt fehlte der groesste Teil der Ausgaben in der Aufschluesselung | 2026-12-09 |
 | Ein Kurs ohne vollständige Sätze zeigt kein Ergebnis, statt eines zu schätzen | Eine Zahl dort wäre zu gut und stellte den Kurs ausgerechnet dorthin, wo der Betreiber nach seinen besten sucht. Die Bedingung ist `termineOhneSatz > 0` und nicht „keine Sätze“ — sie trifft auch den halben Fall und verschont den Kurs ohne Termine im Fenster | 2026-12-09 |
 | Der Zeitraumfilter verwirft seinen Entwurf über einen `key`, nicht über `useEffect` | `react-hooks/set-state-in-effect` verbietet den Abgleich im Effekt, und ein Zustand, der einem Prop nachläuft, ist ein Zustand zu viel. Der Schlüssel behebt den Fehler für alle fünf Seiten mit diesem Filter, ohne eine Aufrufstelle anzufassen | 2026-12-09 |
+| Kurskosten bleiben beim Löschen des Kurses stehen (`on delete set null`), statt das Löschen zu verbieten | Entscheidung des Betreibers. Ein Kurs, den nie jemand gebucht hat, soll löschbar bleiben — `on delete restrict` hätte das an der ersten eingetragenen Miete verhindert | 2026-12-09 |
+| Der Kursname wird von einem `before delete`-Trigger festgehalten, nicht ständig mitgeführt | Beim Löschen ist der Name das letzte Mal zu haben. Eine zweite, dauernd gepflegte Spalte würde bei jeder Umbenennung auseinanderlaufen und eine zweite Wahrheit über den Kursnamen schaffen | 2026-12-09 |
+| Aus einem gelöschten Kurs entstehen **keine** Ausgabenposten von selbst | Die Summe eines vergangenen Monats wäre nur zu retten, indem die Termine mitgespeichert werden (gegen den Grundsatz des Features) oder indem die App Geld von selbst bucht. Stattdessen sagt die Kurskostenseite, dass die Zeilen nicht mehr zählen, und verlinkt die Ausgaben — eintragen tut es der Betreiber | 2026-12-09 |
 
 ---
 <!-- Sections below are added by subsequent skills -->
@@ -645,7 +648,7 @@ Alle Oberflächentests laufen im Modus `serial` unter dem Präfix `E2E110E` und 
 | Zeitraum in der Zukunft | Erfüllt — Oberfläche „zeigt für einen Zeitraum in der Zukunft keinen Vergleich" |
 | Stillgelegte Kategorie mit alten Ausgaben | Erfüllt — Oberfläche, Kategorie verschwindet aus der Auswahl und bleibt in der Aufschlüsselung |
 | Showgruppen-Haken aus der Zeit vor dem Feature | Erfüllt — DB „füllt die Haken ohne Betrag mit dem eingestellten Beitrag" und „trägt fehlende Beträge nur mit eingestelltem Beitrag nach" |
-| Kurs gelöscht, Ausgaben bleiben | **BUG-3** — die Migration hat `on delete cascade`, die Spezifikation verlangt das Gegenteil |
+| Kurs gelöscht, Ausgaben bleiben | **BUG-3 im QA-Lauf** — die Migration hatte `on delete cascade`, die Spezifikation verlangt das Gegenteil. Behoben am 2026-12-09 (`on delete set null` mit festgehaltenem Kursnamen); die Aufzeichnung bleibt, die Summe des vergangenen Monats lässt sich nicht retten. Siehe „BUG-3 — die Kostenzeile überlebt den Kurs“ |
 
 ### Security Audit (Red Team)
 
@@ -743,7 +746,8 @@ kein Critical, kein High und kein Medium mehr offen: Status **Approved**. Siehe
 ## Behebung der QA-Befunde
 
 **Am 2026-12-09, nach dem QA-Lauf.** Entscheidung des Betreibers: BUG-1 und
-BUG-2 jetzt, BUG-3 danach.
+BUG-2 zuerst, BUG-3 nach dem Commit. Alle drei sind inzwischen behoben; die
+Behebung von BUG-3 wartet noch auf ihre Migration (siehe unten).
 
 ### BUG-1 — kein Ergebnis ohne Kosten
 
@@ -798,12 +802,107 @@ Art.
 Die Prüfzahlen für PROJ-110 steigen damit auf **138**: 50 Datenbank, 50
 Bibliothek und Komponente (44 + 6 neue), 38 Oberfläche (19 je Profil).
 
-### BUG-3 bleibt offen
+### BUG-3 — die Kostenzeile überlebt den Kurs
 
-`course_costs.course_id` hat weiter `on delete cascade`. Die Behebung braucht
-eine Entscheidung — Löschen verbieten oder Kostenzeile mit festgehaltenem
-Kursnamen behalten — und eine vierte Migration, die der Betreiber einspielt.
-Der Betreiber nimmt sie sich nach diesem Commit vor.
+**Entscheidung des Betreibers (2026-12-09):** Die Kostenzeile bleibt und hält
+den Kursnamen fest. Nicht `on delete restrict` — ein Kurs, den nie jemand
+gebucht hat, soll löschbar bleiben.
+
+Migration `20261209180000_proj110_kurskosten_ueberleben_den_kurs.sql`, vier
+Stücke:
+
+1. `course_id` ist jetzt `on delete set null` und darf leer sein.
+2. Neue Spalte `course_name`. Ein Trigger `before delete on courses` schreibt
+   den Namen in die Kostenzeilen, **bevor** der Kurs weg ist — danach wäre er
+   nicht mehr zu haben. Deshalb der Trigger und keine zweite Spalte, die
+   ständig mitgepflegt wird: Ein Name, der doppelt geführt wird, läuft
+   auseinander.
+3. `check (course_id is not null or course_name is not null)` — eine Zeile
+   weiß immer, zu welchem Kurs sie gehört: über die Verknüpfung, oder über den
+   festgehaltenen Namen. Ein Betrag ohne Herkunft kann nicht entstehen.
+4. Ein zweiter Trigger, **nur** `before insert`: Leer werden darf `course_id`
+   ausschließlich durch das Löschen des Kurses, nie durch eine Eingabe. Nur
+   `insert`, weil das `set null` der Fremdschlüsselregel selbst ein Update ist
+   und durchkommen muss.
+
+**Was die Behebung kann — und was nicht.** Sie bewahrt die *Aufzeichnung*:
+welcher Satz galt, ab wann, bis wann, zu welchem Kurs. Sie bewahrt **nicht** die
+*Summe* eines vergangenen Monats. Gerechnet wird je Termin, und die Termine
+hängen am Stundenplan des Kurses (`course_schedule`, `on delete cascade`): kein
+Kurs, keine Termine; keine Termine, keine Kosten je Termin. Das anders zu lösen
+hieße, die Termine mitzuspeichern — gegen den Grundsatz des Features
+(„Die Anzeige rechnet, gespeichert wird nur, was eingetragen wurde“) — oder aus
+einem gelöschten Kurs selbsttätig Ausgabenposten zu machen. Bei Geld entscheidet
+der Betreiber, nicht eine Automatik.
+
+Deshalb **sagt die Oberfläche es**, statt es zu verschweigen. Auf
+`/admin/finanzen/kurskosten`:
+
+- Die Sätze eines gelöschten Kurses stehen **unten** in der Liste, mit dem
+  Abzeichen „Kurs gelöscht“ und dem festgehaltenen Namen. Gezeigt wird der
+  letzte Satz — „heute gültig“ sagt über einen Kurs, den es nicht mehr gibt,
+  nichts.
+- Ein Hinweis darüber nennt die Zahl und den Grund: Die Zeilen bleiben als
+  Aufzeichnung, in die Summen gehen sie nicht mehr ein, weil die Termine mit dem
+  Kurs verschwunden sind — und verlinkt die Ausgaben für den Fall, dass der
+  Betrag weiter in der Summe stehen soll.
+- Eintragen lässt sich an so einer Zeile nichts; die Schaltfläche heißt
+  „Sätze ansehen“, und im Dialog fehlt das Formular. Entfernen geht — das
+  ist der Weg, aufzuräumen, wenn die Aufzeichnung nicht mehr gebraucht wird.
+- Zähler und Arbeitsliste lassen gelöschte Kurse aus: „Kosten fehlen“ ist
+  eine Aufforderung, und an einem Kurs, den es nicht mehr gibt, wäre sie
+  unerfüllbar.
+
+In der Bibliothek ist der gefährliche Punkt `ladeKostensaetze`: Eine Zeile ohne
+`course_id` hätte unter einem leeren Schlüssel in der Karte gelegen — dort
+würde sie niemand finden und niemand vermissen. Die Verteilung steckt jetzt in
+einer eigenen, geprüften Funktion `teileKostensaetze`, und der Typ der
+Rückgabe (`{ jeKurs, geloescht }`) zwingt jede Aufrufstelle, sich zu beiden
+Fällen zu äußern.
+
+Nebenwirkung, gewollt: Der Dialog schließt, wenn seine Zeile aus der Liste
+verschwindet. Vorher fiel er auf den Stand von vorhin zurück — und hätte nach
+dem Entfernen der letzten Aufzeichnung einen Satz gezeigt, den es nicht mehr
+gibt.
+
+### Was die Behebung von BUG-3 absichert
+
+| Prüfung | Was sie festhält |
+|---------|------------------|
+| `src/lib/finanzen/laden.test.ts` → `teileKostensaetze` (6 Tests, **neu**) | Eine Zeile ohne Kurs landet **nicht** in der Karte, sondern als eigene Gruppe unter ihrem festgehaltenen Namen; mehrere Sätze desselben Kurses bleiben zusammen; zwei gelöschte Kurse bleiben getrennt |
+| `src/components/admin/finanzen/kurskosten-manager.test.tsx` (4 Tests, **neu**) | Abzeichen und Hinweis sind da, Eintragen ist es nicht, und ohne gelöschte Kurse schweigt die Seite |
+| `tests/PROJ-110-finanzueberblick-db.test.ts` → „Kurskosten, wenn der Kurs geloescht wird“ (4 Tests, **neu**) | Die Zeile bleibt, der Name ist festgehalten, die Beträge sind unverändert; eine neue Zeile ohne Kurs wird abgewiesen; die Verknüpfung lässt sich nicht ohne Namen leeren |
+| `tests/PROJ-110-finanzueberblick.spec.ts` → „behält die Kostensätze eines gelöschten Kurses“ (1 Test, **neu**) | Der ganze Weg: Satz eintragen, Kurs löschen, Zeile mit Namen und Abzeichen wiederfinden, Hinweis lesen, kein Formular, entfernen lässt sich sie |
+
+Die Prüfzahlen steigen damit auf **154**: 54 Datenbank (50 + 4), 60 Bibliothek
+und Komponente (50 + 6 + 4), 40 Oberfläche (20 je Profil).
+
+**Alles grün** — der Betreiber hat die Migration am 2026-12-09 in die
+Testdatenbank eingespielt, danach gelaufen (Vitest zuerst, dann Playwright: die
+Datenbankprüfungen erneuern den TOTP-Faktor und entziehen Playwright sonst den
+Schlüssel):
+
+| Lauf | Ergebnis |
+|------|----------|
+| `src/` — Bibliothek und Komponenten | 1375 Prüfungen in 103 Dateien, die 10 neuen eingeschlossen |
+| `tests/PROJ-110-finanzueberblick-db.test.ts` | 54 von 54, die 4 neuen eingeschlossen |
+| `tests/PROJ-110-finanzueberblick.spec.ts`, ganze Datei, beide Profile | 40 von 40 (17,5 min) |
+| Lint und Build | durch |
+
+Dass die neuen Prüfungen wirklich an der Migration hängen, ist belegt: Gegen die
+Testdatenbank **vor** dem Einspielen schlugen sie mit genau der erwarteten
+Meldung fehl (`Could not find the 'course_name' column`). Eine Prüfung, die auch
+ohne die Migration grün wäre, hätte nichts über sie gesagt.
+
+Die Aufräumung der Oberflächenprüfungen musste mitwachsen: Eine verwaiste
+Kostenzeile hängt an keiner Kurs-Kennung mehr und wäre von `raeumeAuf()` nicht
+gefunden worden — sie löscht jetzt zuerst über `course_name` und sieht danach
+nach, dass keine stehengeblieben ist.
+
+**Reihenfolge beim Ausliefern:** Migration zuerst, Code danach. Die
+Kurskostenseite liest `course_name` mit — steht der Code vor der Migration in
+der Produktion, zeigt `/admin/finanzen/kurskosten` ihren Fehlerhinweis statt der
+Liste.
 
 ## Deployment
 
@@ -841,9 +940,12 @@ Einnahmensumme im Finanzüberblick für denselben Zeitraum: Dieselbe Zahl ist de
 Beleg, dass die eine Rechnung wirklich eine ist.
 
 ### Noch offen
-- **BUG-3** aus dem QA-Lauf: `course_costs.course_id` hat `on delete cascade`.
-  Low, weil ein Kurs mit Buchung oder Abo ohnehin nicht löschbar ist. Braucht
-  eine Entscheidung des Betreibers und eine vierte Migration
+- **BUG-3 ist behoben und geprüft, aber noch nicht ausgeliefert.** Die vierte
+  Migration (`20261209180000_proj110_kurskosten_ueberleben_den_kurs.sql`) liegt
+  in der **Testdatenbank**, alle Prüfungen sind dort grün. Es fehlt die
+  **Produktion**: Erst wenn sie dort eingespielt ist, darf der Commit gepusht
+  werden — der Push ist die Auslieferung, und die Kurskostenseite liest
+  `course_name` mit
 - Der gegenstandslose Edge Case „Kurs mit mehreren Terminen pro Woche“
   gehört beim nächsten Durchgang aus der Spezifikation gestrichen
   (`course_schedule.course_id` ist `unique`)

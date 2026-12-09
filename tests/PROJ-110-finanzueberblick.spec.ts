@@ -104,6 +104,17 @@ async function raeumeAuf() {
     if (kFehler) throw new Error(`PROJ-110 Kategorien löschen: ${kFehler.message}`);
   }
 
+  // Zuerst die Sätze, deren Kurs schon gelöscht ist: Sie hängen an keiner
+  // Kurs-Kennung mehr (PROJ-110, BUG-3) und würden von der Aufräumung über
+  // `course_id` nicht gefunden — sie ständen auf der Kurskostenseite still
+  // weiter.
+  const { error: verwaistFehler } = await svc
+    .from("course_costs")
+    .delete()
+    .is("course_id", null)
+    .like("course_name", `${PRAEFIX}%`);
+  if (verwaistFehler) throw new Error(`PROJ-110 verwaiste Kurskosten: ${verwaistFehler.message}`);
+
   const { data: kurse, error: kursFehler } = await svc
     .from("courses")
     .select("id")
@@ -132,6 +143,11 @@ async function raeumeAuf() {
       .like("name", `${PRAEFIX}%`);
     if (count) throw new Error(`PROJ-110: ${count} Zeilen in ${tabelle} blieben stehen`);
   }
+  const { count: verwaist } = await svc
+    .from("course_costs")
+    .select("id", { count: "exact", head: true })
+    .like("course_name", `${PRAEFIX}%`);
+  if (verwaist) throw new Error(`PROJ-110: ${verwaist} verwaiste Kurskosten blieben stehen`);
 }
 
 async function kursAnlegen(
@@ -574,6 +590,58 @@ test.describe("PROJ-110 Finanzüberblick", () => {
     expect(await page.locator("img[src='x']").count()).toBe(0);
 
     expect(dialoge, "Das eingegebene Markup wurde ausgeführt").toBe(0);
+  });
+
+  test("behält die Kostensätze eines gelöschten Kurses, mit dem Kursnamen", async ({
+    page,
+  }) => {
+    // Ein eigener Kurs: Die vier Kurse der Fixtures brauchen die anderen
+    // Prüfungen noch. Dieser hier darf gelöscht werden.
+    const name = `${PRAEFIX} Kurs gelöscht`;
+    const { data: raum, error: raumFehler } = await svc
+      .from("rooms")
+      .select("id")
+      .limit(1)
+      .single();
+    expect(raumFehler, raumFehler?.message).toBeNull();
+    const kursId = await kursAnlegen(name, raum!.id, MONTAGE_MAI[0], MONTAGE_MAI[3]);
+    const { error: satzFehler } = await svc.from("course_costs").insert({
+      course_id: kursId,
+      rent: MIETE_JE_TERMIN,
+      fee: HONORAR_JE_TERMIN,
+      valid_from: "2023-01-01",
+    });
+    expect(satzFehler, satzFehler?.message).toBeNull();
+
+    const { error: loeschFehler } = await svc.from("courses").delete().eq("id", kursId);
+    expect(loeschFehler, loeschFehler?.message).toBeNull();
+
+    await anmelden(page, ADMIN);
+    await gehZu(page, "/admin/finanzen/kurskosten");
+
+    // Der Satz ist geblieben und weiß, zu welchem Kurs er gehörte.
+    const zeile = page.getByRole("row").filter({ hasText: name });
+    await expect(zeile, await meldungen(page)).toHaveCount(1);
+    await expect(zeile.getByText("Kurs gelöscht")).toBeVisible();
+    await expect(zeile).toContainText(betrag(MIETE_JE_TERMIN));
+    await expect(zeile).toContainText(betrag(HONORAR_JE_TERMIN));
+
+    // Und die Seite sagt, was das für die Summen heißt.
+    await expect(page.getByText(/liegen noch Kostensätze/)).toBeVisible();
+
+    // Einzutragen ist an einem Kurs, den es nicht mehr gibt, nichts.
+    await zeile.getByRole("button", { name: "Sätze ansehen" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByLabel("Miete je Termin (€)")).toHaveCount(0);
+    await expect(dialog).toContainText(betrag(MIETE_JE_TERMIN));
+
+    // Aufgeräumt wird über die Oberfläche — das ist zugleich der Beweis, dass
+    // sich die Aufzeichnung entfernen lässt, wenn sie nicht mehr gebraucht wird.
+    await dialog.getByRole("button", { name: "Entfernen" }).click();
+    await expect(page.getByRole("row").filter({ hasText: name })).toHaveCount(0, {
+      timeout: 15_000,
+    });
+    await expect(page.getByText(/liegen noch Kostensätze/)).toHaveCount(0);
   });
 
   test("weist eine Lehrkraft ab", async ({ page }) => {

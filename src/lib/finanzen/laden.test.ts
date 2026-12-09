@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { kostenImZeitraum, kostenSumme, type KursTermine } from "@/lib/finanzen/laden";
+import {
+  kostenImZeitraum,
+  kostenSumme,
+  teileKostensaetze,
+  type KursTermine,
+} from "@/lib/finanzen/laden";
 
 /**
  * PROJ-110: Aus dem geladenen Fenster einen Ausschnitt rechnen.
@@ -70,5 +75,85 @@ describe("kostenSumme", () => {
 
   it("ist bei keiner Zeile null", () => {
     expect(kostenSumme([])).toEqual({ miete: 0, honorar: 0 });
+  });
+});
+
+/**
+ * PROJ-110, BUG-3: Saetze, deren Kurs geloescht wurde.
+ *
+ * Seit der Migration vom 2026-12-09 ist `course_id` `on delete set null`, und
+ * der Kursname wird im Moment des Loeschens an der Zeile festgehalten. Diese
+ * Zeilen duerfen nicht unter einem leeren Schluessel in der Karte landen —
+ * dort wuerde sie niemand finden und niemand vermissen. Genau das ist der
+ * stille Fehler, den diese Tests verhindern.
+ */
+
+const ROH = {
+  id: "s1",
+  course_id: "k1" as string | null,
+  course_name: null as string | null,
+  rent: 30,
+  fee: 70,
+  valid_from: "2026-01-01",
+  valid_to: null as string | null,
+};
+
+describe("teileKostensaetze", () => {
+  it("ordnet einen Satz seinem Kurs zu", () => {
+    const { jeKurs, geloescht } = teileKostensaetze([ROH]);
+    expect(geloescht).toEqual([]);
+    expect(jeKurs.get("k1")).toEqual([
+      { id: "s1", gueltigAb: "2026-01-01", gueltigBis: null, miete: 30, honorar: 70 },
+    ]);
+  });
+
+  it("legt eine Zeile ohne Kurs nicht unter einen leeren Schluessel", () => {
+    const { jeKurs, geloescht } = teileKostensaetze([
+      { ...ROH, id: "s2", course_id: null, course_name: "Salsa 1" },
+    ]);
+    // Weder unter null noch unter einem leeren Namen — nirgends in der Karte.
+    expect(jeKurs.size).toBe(0);
+    expect(geloescht).toHaveLength(1);
+    expect(geloescht[0].name).toBe("Salsa 1");
+    expect(geloescht[0].saetze).toHaveLength(1);
+  });
+
+  it("fasst die Saetze eines geloeschten Kurses unter seinem Namen zusammen", () => {
+    const { geloescht } = teileKostensaetze([
+      { ...ROH, id: "neu", course_id: null, course_name: "Bachata 1", valid_from: "2026-06-01" },
+      {
+        ...ROH,
+        id: "alt",
+        course_id: null,
+        course_name: "Bachata 1",
+        valid_from: "2026-01-01",
+        valid_to: "2026-05-31",
+      },
+    ]);
+    expect(geloescht).toHaveLength(1);
+    expect(geloescht[0].saetze.map((s) => s.id)).toEqual(["neu", "alt"]);
+  });
+
+  it("haelt zwei geloeschte Kurse getrennt und sortiert sie nach Namen", () => {
+    const { geloescht } = teileKostensaetze([
+      { ...ROH, id: "s3", course_id: null, course_name: "Zouk 1" },
+      { ...ROH, id: "s4", course_id: null, course_name: "Bachata 1" },
+    ]);
+    expect(geloescht.map((g) => g.name)).toEqual(["Bachata 1", "Zouk 1"]);
+  });
+
+  it("trennt Saetze mit Kurs von Saetzen ohne Kurs", () => {
+    const { jeKurs, geloescht } = teileKostensaetze([
+      ROH,
+      { ...ROH, id: "s5", course_id: null, course_name: "Salsa 0" },
+    ]);
+    expect([...jeKurs.keys()]).toEqual(["k1"]);
+    expect(geloescht.map((g) => g.name)).toEqual(["Salsa 0"]);
+  });
+
+  it("zeigt eine Zeile auch ohne festgehaltenen Namen, statt sie zu verlieren", () => {
+    const { geloescht } = teileKostensaetze([{ ...ROH, id: "s6", course_id: null }]);
+    expect(geloescht).toHaveLength(1);
+    expect(geloescht[0].name).toBe("Gelöschter Kurs");
   });
 });

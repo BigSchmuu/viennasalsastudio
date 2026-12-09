@@ -43,7 +43,7 @@ export default async function KurskostenPage() {
   }
 
   const zeilen: KurszeileKosten[] = (kurseRes.data ?? []).map((kurs) => {
-    const saetze = saetzeRes.get(kurs.id) ?? [];
+    const saetze = saetzeRes.jeKurs.get(kurs.id) ?? [];
     return {
       kursId: kurs.id,
       name: kurs.name,
@@ -54,10 +54,27 @@ export default async function KurskostenPage() {
     };
   });
 
-  // Drei Gruppen in dieser Reihenfolge: laufende Kurse ohne Kosten (die
+  // Sätze, deren Kurs gelöscht wurde (PROJ-110, BUG-3). Sie bleiben als
+  // Aufzeichnung stehen, unter dem Namen, den sie festgehalten haben. Gezeigt
+  // wird der letzte Satz — „heute gültig“ sagt über einen Kurs, den es nicht
+  // mehr gibt, nichts.
+  for (const weg of saetzeRes.geloescht) {
+    zeilen.push({
+      kursId: `geloescht:${weg.name}`,
+      name: weg.name,
+      laeuftVon: null,
+      beendet: false,
+      geloescht: true,
+      saetze: weg.saetze,
+      aktuell: weg.saetze[0] ?? null,
+    });
+  }
+
+  // Vier Gruppen in dieser Reihenfolge: laufende Kurse ohne Kosten (die
   // Arbeitsliste), beendete Kurse ohne Kosten (für die Vergangenheit noch
-  // nachtragbar), und zuletzt alles, was hinterlegt ist.
-  const rang = (z: KurszeileKosten) => (z.aktuell ? 2 : z.beendet ? 1 : 0);
+  // nachtragbar), alles was hinterlegt ist, und zuletzt die gelöschten Kurse —
+  // an ihnen ist nichts mehr zu tun als aufzuräumen.
+  const rang = (z: KurszeileKosten) => (z.geloescht ? 3 : z.aktuell ? 2 : z.beendet ? 1 : 0);
   zeilen.sort((a, b) => rang(a) - rang(b) || a.name.localeCompare(b.name, "de"));
 
   return <KurskostenManager kurse={zeilen} heute={heute} />;

@@ -90,13 +90,91 @@ export async function ladeAusgaben(supabase: Client): Promise<AusgabenZeile[]> {
   }));
 }
 
-/** Die Kostensaetze aller Kurse, je Kurs absteigend nach „gueltig ab". */
-export async function ladeKostensaetze(
-  supabase: Client
-): Promise<Map<string, (Kostensatz & { id: string })[]>> {
+/**
+ * Ein Kurs, der geloescht wurde — seine Kostensaetze sind geblieben
+ * (PROJ-110, BUG-3). Vom Kurs selbst ist nur der Name uebrig, festgehalten im
+ * Moment des Loeschens.
+ */
+export type GeloeschterKurs = {
+  name: string;
+  /** Absteigend nach „gueltig ab“. */
+  saetze: SatzMitId[];
+};
+
+export type SatzMitId = Kostensatz & { id: string };
+
+type Satzrohzeile = {
+  id: string;
+  course_id: string | null;
+  course_name: string | null;
+  rent: number;
+  fee: number;
+  valid_from: string;
+  valid_to: string | null;
+};
+
+export type Kostensaetze = {
+  /** Je Kurs, absteigend nach „gueltig ab“. */
+  jeKurs: Map<string, SatzMitId[]>;
+  /** Saetze, deren Kurs geloescht wurde, nach Namen gruppiert. */
+  geloescht: GeloeschterKurs[];
+};
+
+/**
+ * Die gelesenen Zeilen auf die beiden Faelle verteilen.
+ *
+ * Eine Zeile ohne `course_id` gehoert zu keinem Kurs mehr. Sie darf nicht
+ * unter einem leeren Schluessel in der Karte landen — dort wuerde sie niemand
+ * finden und niemand vermissen. Sie gehoert auf die Kurskostenseite, unter dem
+ * Namen, den sie festgehalten hat.
+ *
+ * Eigene Funktion, weil das die Stelle ist, an der ein stiller Fehler
+ * entstuende: Eine verlorene Zeile faellt nirgends auf.
+ */
+export function teileKostensaetze(zeilen: Satzrohzeile[]): Kostensaetze {
+  const jeKurs = new Map<string, SatzMitId[]>();
+  const nachName = new Map<string, SatzMitId[]>();
+
+  for (const z of zeilen) {
+    const satz = {
+      id: z.id,
+      gueltigAb: z.valid_from,
+      gueltigBis: z.valid_to,
+      miete: Number(z.rent),
+      honorar: Number(z.fee),
+    };
+
+    if (z.course_id !== null) {
+      const liste = jeKurs.get(z.course_id);
+      if (liste) liste.push(satz);
+      else jeKurs.set(z.course_id, [satz]);
+      continue;
+    }
+
+    // Ohne Kurs bleibt nur der Name als Schluessel. Zwei geloeschte Kurse
+    // desselben Namens stehen dann in einer Zeile — genauer geht es nicht,
+    // denn mehr ist von ihnen nicht geblieben. Den Rueckfall sollte die
+    // Datenbank nie brauchen (course_costs_kurs_bekannt verlangt eines von
+    // beiden) — er steht hier, damit eine Zeile ohne Namen trotzdem sichtbar
+    // wird statt zu verschwinden.
+    const name = z.course_name ?? "Gelöschter Kurs";
+    const liste = nachName.get(name);
+    if (liste) liste.push(satz);
+    else nachName.set(name, [satz]);
+  }
+
+  const geloescht = [...nachName.entries()]
+    .map(([name, saetze]) => ({ name, saetze }))
+    .sort((a, b) => a.name.localeCompare(b.name, "de"));
+
+  return { jeKurs, geloescht };
+}
+
+/** Die Kostensaetze aller Kurse, je Kurs absteigend nach „gueltig ab“. */
+export async function ladeKostensaetze(supabase: Client): Promise<Kostensaetze> {
   const { data, error } = await supabase
     .from("course_costs")
-    .select("id, course_id, rent, fee, valid_from, valid_to")
+    .select("id, course_id, course_name, rent, fee, valid_from, valid_to")
     .order("valid_from", { ascending: false })
     .limit(5000);
 
@@ -105,20 +183,7 @@ export async function ladeKostensaetze(
     throw new Error("Die Kurskosten konnten nicht geladen werden");
   }
 
-  const jeKurs = new Map<string, (Kostensatz & { id: string })[]>();
-  for (const z of data ?? []) {
-    const satz = {
-      id: z.id,
-      gueltigAb: z.valid_from,
-      gueltigBis: z.valid_to,
-      miete: Number(z.rent),
-      honorar: Number(z.fee),
-    };
-    const liste = jeKurs.get(z.course_id);
-    if (liste) liste.push(satz);
-    else jeKurs.set(z.course_id, [satz]);
-  }
-  return jeKurs;
+  return teileKostensaetze(data ?? []);
 }
 
 /**
@@ -190,7 +255,7 @@ export async function ladeKursTermine(
       kursId: kurs.id,
       name: kurs.name,
       termine,
-      saetze: saetze.get(kurs.id) ?? [],
+      saetze: saetze.jeKurs.get(kurs.id) ?? [],
     };
   });
 }
