@@ -1,6 +1,6 @@
 # PROJ-112: Kurse anklickbar — von der Zahl zum Kurs
 
-## Status: Planned
+## Status: In Review
 **Created:** 2026-12-09
 **Last Updated:** 2026-12-09
 
@@ -278,13 +278,124 @@ kommt in den Daten vor.
 gelöschter Kurs ohne Link). Gesamtlauf `src/`: **1385 Prüfungen in 104 Dateien grün**,
 Lint und Build durch.
 
-**Was noch nicht geprüft ist:** der Weg durch die Oberfläche — ob der Sprung in der
-Kursverwaltung wirklich bei der richtigen Zeile landet, ob die Hervorhebung zu sehen ist,
-ob der Preis im Bestätigen-Dialog einen Klick auf den Kurslink überlebt, und ob ein
-beendeter Kurs über den Link sichtbar wird. Das gehört in den QA-Lauf.
+**Was die Umsetzung offen ließ** — ob der Sprung in der Kursverwaltung wirklich bei der
+richtigen Zeile landet, ob die Hervorhebung zu sehen ist, ob der Preis im
+Bestätigen-Dialog einen Klick auf den Kurslink überlebt, und ob ein beendeter Kurs über
+den Link sichtbar wird —, ist im QA-Lauf vom selben Tag gemessen worden: alle vier
+belegt, siehe unten.
 
 ## QA Test Results
-_To be added by /qa_
+
+**Geprüft:** 2026-12-09
+**Umgebung:** Testdatenbank (eigenes Supabase-Projekt), Dev-Server auf `http://localhost:3100` mit `.env.test`
+**Profile:** chromium (Desktop Chrome, 1280 px) und Mobile Safari (iPhone 13, 390 px); der schmale Fall zusätzlich bei 375 px gemessen
+**Prüfer:** QA (Claude)
+
+### Wie geprüft wurde
+
+| Ebene | Was sie beweist | Umfang |
+|-------|-----------------|--------|
+| Baustein — `src/components/admin/kurshinweis.test.tsx` | Die Angabenzeile nennt nur, was bekannt ist; ohne Kennung kein Link; Montag ist Wochentag 0 | 9 Prüfungen |
+| Seite — `src/components/admin/finanzen/kurskosten-manager.test.tsx`, `src/lib/finanzen/laden.test.ts` | Link in der Kostenzeile, kein Link beim gelöschten Kurs, die Angaben reisen mit den Terminen mit | 18 Prüfungen |
+| Oberfläche — `tests/PROJ-112-kurse-anklickbar.spec.ts` | Der Weg, den der Betreiber geht: klicken, springen, zurückkommen — und der Preis, der dabei stehen bleibt | 13 Prüfungen **je Profil** |
+
+Die Oberflächenprüfungen laufen im Modus `serial` unter dem Präfix `E2E112`, an
+**zwei gleichnamigen Kursen** im März 2023 — dem Fall, um den es geht. Sie räumen vor
+**und** nach dem Lauf, mit Zählprüfung auf Reste, und sie löschen die verwaisten
+Kostenzeilen zuerst: Seit PROJ-110/BUG-3 steht `course_costs.course_id` auf
+`on delete set null`, ein Kurs mit Kostenzeile hinterlässt also beim Löschen genau die
+Zeile, die eine Aufräumung über `course_id` nicht mehr findet.
+
+Der Zeitraum ist bewusst weit weg vom Tagesgeschäft, und geprüft wird nur an eigenen
+Zeilen. Eine Prüfung gegen die Gesamtzahlen der Seite wäre falsch: Diese Datenbank ist
+keine leere Bühne.
+
+### Abnahmekriterien
+
+**14 Kriterien: 14 erfüllt.** Ein Befund liegt daneben, nicht darin — siehe BUG-1.
+
+#### Überall gleich — 5/5
+- [x] Kurs mit Stundenplanzeile zeigt Wochentag, Uhrzeit und Raum → „unterscheidet zwei gleichnamige Kurse an Wochentag, Beginn und Raum“: zwei Zeilen, ein Name, zwei verschiedene Angaben, zwei verschiedene Ziele
+- [x] Kurs ohne Stundenplanzeile nennt nur, was bekannt ist → „behauptet nichts über einen Kurs ohne Stundenplanzeile“: der Raum steht da, kein Trennzeichen und kein „—“
+- [x] Klick öffnet einen neuen Tab, die Seite bleibt stehen → „öffnet den Kurs in einem neuen Tab und lässt die Seite stehen“: der Ausgangstab steht noch auf den Kurskosten
+- [x] Die Zeile ist hervorgehoben und im Bild, auch wenn ein Filter sie sonst ausgeschlossen hätte → „hebt die genannte Zeile hervor und springt sie an“ **und** „zeigt den genannten Kurs, obwohl er beendet ist“
+- [x] Unbekannte Kennung öffnet die Liste normal, mit Hinweis → „meldet einen Kurs, den es nicht mehr gibt, statt eine leere Seite zu zeigen“
+
+#### Buchungsanfragen — 3/3
+- [x] Kursname in der Zeile anklickbar und ergänzt → „macht den Kurs in der Buchungsanfrage anklickbar“
+- [x] Eingetippter Preis übersteht den Klick auf den Kurslink → „behält den eingetippten Preis, wenn im Bestätigen-Dialog der Kurs geöffnet wird“: 77,77 eingetippt, Link geklickt, Dialog offen, Preis noch drin
+- [x] Stapel-Vorschlagsliste genauso ergänzt und anklickbar → „ergänzt die Kursnamen auch in der Stapel-Vorschau“ (die Prüfung bricht bewusst ab, statt zu bestätigen — sie soll kein Abo hinterlassen)
+
+#### Finanzüberblick — 3/3
+- [x] Kursliste anklickbar und ergänzt → „zeigt Angaben und Link im Finanzüberblick“
+- [x] Zwei gleichnamige Kurse an den Angaben zu unterscheiden → dieselbe Prüfung: vier Termine am Montag, fünf am Mittwoch, jede Zeile mit ihrem eigenen Ziel
+- [x] Angaben und Link bleiben nach einem Wechsel des Zeitraums → dieselbe Prüfung, zweiter Teil: Zeitraum über „Anwenden“ gewechselt, beide Zeilen wieder nachgesehen
+
+#### Kurskosten — 3/3
+- [x] Kurs in der Liste anklickbar und ergänzt → „unterscheidet zwei gleichnamige Kurse“
+- [x] Gelöschter Kurs **ohne** Link → „lässt den Namen eines gelöschten Kurses ohne Link“: Abzeichen „Kurs gelöscht“ da, Name als Text, kein Link
+- [x] Dialog nennt die Angaben → „nennt die Angaben auch im Kurskosten-Dialog“
+
+### Randfälle
+
+- [x] **Gelöschter Kurs:** kein Link, keine Angaben, Abzeichen bleibt die Auskunft — gemessen
+- [x] **Kurs ohne Stundenplanzeile:** kein erfundener Wochentag — gemessen. Kein Sonderfall: 30 von 57 Kursen der Testdatenbank haben keine Stundenplanzeile
+- [x] **Langer Name plus Angaben auf 375 px:** `scrollWidth` = `clientWidth` = 375, mit **und** ohne einen 105 Zeichen langen Kursnamen. Die Seite scrollt nicht seitwärts; die breite Tabelle scrollt in ihrem eigenen Behälter (`overflow-auto` in `src/components/ui/table.tsx`) — die Zeile bricht die Tabelle nicht
+- [x] **Ein Kurs, den ein Filter ausschließt:** über den Link sichtbar, obwohl beendet — und der Schalter „Beendete anzeigen“ bleibt dabei stehen. Gezeigt wird die Ausnahme, nicht ein umgelegter Schalter. Die Ausnahme gilt auch wirklich nur dem genannten Kurs: ein anderer beendeter Kurs bleibt verborgen
+- [x] **Lehrkraft als Benutzer:** `/admin/kurse?kurs=…` als Lehrkraft aufgerufen landet nicht in der Kursverwaltung — der Link macht keinen neuen Weg auf
+- [x] **Vorgemerkte Umbenennung (`pending_name`, PROJ-51):** am Code geprüft, nicht im Browser. Alle vier Abfragen lesen `name`, keine liest `pending_name` — gezeigt wird also der Name, unter dem der Kurs heute läuft. Dass daran nichts zu messen war, ist hier die Auskunft: Es gibt keine Stelle, an der die Vormerkung hereinkäme
+
+### Sicherheitsprüfung (Red Team)
+
+- [x] **Anmeldung:** `/admin/kurse` bleibt hinter der Anmeldung; als Lehrkraft angemeldet kein Zugang (geprüft)
+- [x] **Berechtigung:** kein neuer Weg. Das Ziel des Links ist dieselbe Verwaltungsseite, die der Betreiber über das Menü erreicht; die drei Ausgangsstellen sind ohnehin Admin-Sache
+- [x] **Fremde Kennung:** `?kurs=` wird ausschließlich mit vorhandenen Kurs-Kennungen verglichen, nie in eine Abfrage gegeben. `' OR 1=1--`, `<script>alert(1)</script>`, `../../etc/passwd` und `null` liefern alle HTTP 200, den Hinweis und die vollständige Liste — kein Fehler 500, keine Einschleusung
+- [x] **Kursname, der nach Skript aussieht:** ein Kurs namens `<img src=x onerror="document.title='XSS112'">` erscheint als Text. Null `img`-Elemente, Seitentitel unverändert
+- [x] **Neuer Tab:** `rel="noreferrer"` — der neue Tab bekommt keinen Zugriff auf das Fenster, aus dem er geöffnet wurde, und schickt keine Herkunft mit
+- [x] **Keine neuen Daten in den Antworten:** die vier Abfragen holen Wochentag, Beginn und Raumnamen dazu — nichts Personenbezogenes
+- [x] **Keine neue Schnittstelle, kein neuer Endpunkt**, also auch keine neue Stelle zum Begrenzen
+
+### Konsole und Markup
+
+Auf allen vier Seiten — Kurskosten, Finanzüberblick, Buchungsanfragen, Kursverwaltung
+mit genanntem Kurs — und mit offenem Bestätigen-Dialog: **keine Fehler, keine
+React-Warnung, keine Hydrationsmeldung.** Die einzige Meldung ist der
+`getSession`-Hinweis von Supabase, der auf jeder Verwaltungsseite steht und älter ist als
+dieses Feature. Die Prüfung auf Blockelemente in Absätzen
+(`tests/markup-verschachtelung.test.ts`) ist grün.
+
+### Regressionsprüfung
+
+`npx vitest run src`: **1385 Prüfungen in 104 Dateien grün.** Lint und `tsc --noEmit`
+sauber. Die drei berührten Nachbarfeatures sind in den eigenen Prüfungen mitgelaufen:
+PROJ-48 (Stapel-Vorschau), PROJ-110 (Kurskosten, Kursliste, gelöschter Kurs) und PROJ-3
+(Kursverwaltung mit Filter und Sortierung).
+
+### Gefundene Fehler
+
+#### BUG-1 — der Hinweis behauptet eine Löschung, die nicht stattgefunden hat
+
+- **Schwere:** Medium
+- **Wo:** `/admin/kurse`, nachdem man einem Kurslink gefolgt ist und dann die Liste filtert
+- **So nachzustellen:**
+  1. Im Finanzüberblick oder in den Kurskosten einen Kurs anklicken — der neue Tab öffnet `/admin/kurse?kurs=<Kennung>`, die Zeile ist hervorgehoben
+  2. Dort „Level filtern“ auf ein Level stellen, das dieser Kurs nicht hat (ebenso „Tanzstil filtern“)
+  3. **Erwartet:** Die Zeile verschwindet — der Filter wurde ja gesetzt —, ohne eine Behauptung über den Kurs
+  4. **Tatsächlich:** Über der Liste steht „Den aufgerufenen Kurs gibt es nicht mehr — vermutlich wurde er gelöscht.“ Der Kurs läuft und ist nicht gelöscht
+- **Gemessen am 2026-12-09:** `?kurs=<Kennung>&level=advanced` bei einem Kurs mit Level `beginner` — Hinweis 1, Zeile 0. Vor dem Filtern: Hinweis 0, Zeile sichtbar
+- **Woran es liegt:** Der Levelfilter nimmt jeden vorhandenen Adressteil mit, `kurs` eingeschlossen (`applyListFilter` in `course-manager.tsx`), und die Seite filtert Level und Tanzstil in der Abfrage (`.eq(…)` in `src/app/admin/kurse/page.tsx`). Der genannte Kurs ist dann gar nicht in `courses` — und `genannterFehlt` kann „weggefiltert“ nicht von „nicht mehr vorhanden“ unterscheiden
+- **Was es kostet:** Der naheliegende Ausweg, „Filter zurücksetzen“, wirft auch `kurs` weg; die Hervorhebung ist damit weg, und man muss zurück zum Ausgangstab
+- **Nicht am Feature vorbei:** Der Hinweis ist selbst eine Zusage dieses Features („keine leere Seite und kein Fehler“). Dass er stattdessen etwas Falsches sagt, ist genau die Sorte Behauptung, die PROJ-110/BUG-1 abgeschafft hat
+- **Priorität:** vor der Auslieferung — es ist nichts gepusht, also kostet die Behebung hier nichts außer der Behebung selbst
+
+### Zusammenfassung
+
+- **Abnahmekriterien:** 14/14 erfüllt
+- **Randfälle:** 6/6 — fünf gemessen, einer (`pending_name`) am Code
+- **Prüfzahlen:** 27 Baustein- und Seitenprüfungen, 1385 in `src` gesamt, **26 Oberflächenprüfungen** (13 je Profil, chromium und Mobile Safari)
+- **Gefundene Fehler:** 1 (0 kritisch, 0 hoch, 1 mittel, 0 niedrig)
+- **Sicherheit:** bestanden
+- **Produktionsreif:** ja, nach den Regeln (kein kritischer und kein hoher Fehler) — **empfohlen wird trotzdem, BUG-1 vorher zu beheben**, weil noch nichts gepusht ist und der Hinweis sonst etwas Falsches behauptet
 
 ## Deployment
 _To be added by /deploy_
