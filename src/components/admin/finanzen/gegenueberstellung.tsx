@@ -45,14 +45,18 @@ function Zeile({
   betrag,
   eingerueckt = false,
   hinweis,
+  kennung,
 }: {
   name: string;
   betrag: number;
   eingerueckt?: boolean;
   hinweis?: string;
+  /** Griff fuer die Pruefungen — eine Zeile ist sonst nur Text neben Text. */
+  kennung?: string;
 }) {
   return (
     <div
+      data-testid={kennung}
       className={`flex items-baseline justify-between gap-4 py-1 text-sm ${eingerueckt ? "pl-4" : ""}`}
     >
       <span className={eingerueckt ? "text-muted-foreground" : "font-medium"}>
@@ -93,9 +97,11 @@ export function EinnahmenKarte({
     arten.map((art) => ({ art, betrag: betrag(art) })).filter((z) => z.betrag !== 0);
 
   return (
-    <Card>
+    <Card role="region" aria-labelledby="finanz-einnahmen-titel">
       <CardHeader className="pb-2">
-        <CardTitle className="font-heading text-lg">Einnahmen je Art</CardTitle>
+        <CardTitle id="finanz-einnahmen-titel" className="font-heading text-lg">
+          Einnahmen je Art
+        </CardTitle>
         <CardDescription>
           Gezählt wird der Zahlungseingang — eine Rückbuchung mindert den Zeitraum, in dem sie
           kam, nicht den des Einzugs.
@@ -104,19 +110,34 @@ export function EinnahmenKarte({
       <CardContent>
         <div className="divide-y">
           <div className="pb-1">
-            <Zeile name="Lastschrift" betrag={lastschrift} />
+            <Zeile name="Lastschrift" betrag={lastschrift} kennung="einnahme-lastschrift" />
             {zeilen(LASTSCHRIFT_ARTEN).map((z) => (
-              <Zeile key={z.art} name={ART_NAMEN[z.art] ?? z.art} betrag={z.betrag} eingerueckt />
+              <Zeile
+                key={z.art}
+                name={ART_NAMEN[z.art] ?? z.art}
+                betrag={z.betrag}
+                eingerueckt
+                kennung={`einnahme-${z.art}`}
+              />
             ))}
           </div>
           <div className="py-1">
-            <Zeile name="Barzahlung" betrag={barzahlung} />
+            <Zeile name="Barzahlung" betrag={barzahlung} kennung="einnahme-barzahlung" />
             {zeilen(BARZAHLUNG_ARTEN).map((z) => (
-              <Zeile key={z.art} name={ART_NAMEN[z.art] ?? z.art} betrag={z.betrag} eingerueckt />
+              <Zeile
+                key={z.art}
+                name={ART_NAMEN[z.art] ?? z.art}
+                betrag={z.betrag}
+                eingerueckt
+                kennung={`einnahme-${z.art}`}
+              />
             ))}
           </div>
           <div className="pt-2">
-            <div className="flex items-baseline justify-between gap-4 font-semibold">
+            <div
+              data-testid="einnahmen-gesamt"
+              className="flex items-baseline justify-between gap-4 font-semibold"
+            >
               <span>Einnahmen gesamt</span>
               <span className="shrink-0 tabular-nums">{EUR.format(summe)}</span>
             </div>
@@ -158,9 +179,11 @@ export function AusgabenKarte({
   const gezeigt = kategorien.filter((k) => k.betrag !== 0);
 
   return (
-    <Card>
+    <Card role="region" aria-labelledby="finanz-ausgaben-titel">
       <CardHeader className="pb-2">
-        <CardTitle className="font-heading text-lg">Ausgaben je Kategorie</CardTitle>
+        <CardTitle id="finanz-ausgaben-titel" className="font-heading text-lg">
+          Ausgaben je Kategorie
+        </CardTitle>
         <CardDescription>
           Miete und Honorar sind aus den Kursterminen gerechnet, alles andere eingetragen.
           Beträge brutto — die Umsatzsteuer bleibt außen vor.
@@ -187,6 +210,7 @@ export function AusgabenKarte({
                   key={k.name}
                   name={k.name}
                   betrag={k.betrag}
+                  kennung={`ausgabe-${k.name}`}
                   hinweis={
                     k.gerechnet !== 0 && k.eingetragen !== 0
                       ? `${EUR.format(k.gerechnet)} aus Kursterminen · ${EUR.format(k.eingetragen)} eingetragen`
@@ -196,7 +220,10 @@ export function AusgabenKarte({
               ))}
             </div>
             <div className="pt-2">
-              <div className="flex items-baseline justify-between gap-4 font-semibold">
+              <div
+                data-testid="ausgaben-gesamt"
+                className="flex items-baseline justify-between gap-4 font-semibold"
+              >
                 <span>Ausgaben gesamt</span>
                 <span className="shrink-0 tabular-nums">{EUR.format(summe)}</span>
               </div>

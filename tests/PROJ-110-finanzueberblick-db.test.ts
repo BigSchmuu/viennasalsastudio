@@ -856,3 +856,115 @@ describe("Die Tagessummen für den Verlauf", () => {
     expect(erste + zweite).toBeCloseTo(await tagessumme(VON, BIS), 2);
   });
 });
+
+/**
+ * Die Rechte an den **Tabellen**, nicht nur an den Funktionen.
+ *
+ * Der Bereich zeigt Honorare. Eine Lehrkraft darf sie auch nicht über eine
+ * Abfrage an der Oberfläche vorbei lesen — und ein nicht angemeldeter
+ * Besucher schon gar nicht. Geprüft wird jede der vier neuen Tabellen gegen
+ * drei Rollen, und zwar im Vergleich: Die Lehrkraft sieht null Zeilen,
+ * **während der Admin welche sieht**. Nur so sagt die Prüfung etwas aus — eine
+ * leere Antwort auf eine leere Tabelle beweist nichts.
+ */
+describe("Die Rechte an den neuen Tabellen", () => {
+  const TABELLEN = ["expense_categories", "course_costs", "expenses", "show_group_settings"] as const;
+  let alsNiemand: SupabaseClient;
+  let probeKurs = "";
+  let probeKategorie = "";
+  let probeAusgabe = "";
+  let probeSatz = "";
+
+  beforeAll(async () => {
+    alsNiemand = createClient(URL, ANON, { auth: { persistSession: false } });
+
+    // Je Tabelle mindestens eine Zeile, damit „null Zeilen" eine Aussage ist.
+    const { data: raum } = await service.from("rooms").select("id").limit(1).single();
+    const { data: kurs } = await service
+      .from("courses")
+      .insert({ name: `E2E110 Rechteprobe ${marke}`, room_id: raum!.id, price: 60 })
+      .select("id")
+      .single();
+    probeKurs = kurs!.id;
+    const { data: satz } = await service
+      .from("course_costs")
+      .insert({ course_id: probeKurs, rent: 1, fee: 1, valid_from: "2024-03-01" })
+      .select("id")
+      .single();
+    probeSatz = satz!.id;
+    const { data: kategorie } = await service
+      .from("expense_categories")
+      .select("id")
+      .eq("role", "miete")
+      .single();
+    probeKategorie = kategorie!.id;
+    const { data: ausgabe } = await service
+      .from("expenses")
+      .insert({
+        category_id: probeKategorie,
+        amount: 7,
+        kind: "einmalig",
+        due_on: "2024-03-07",
+        note: "E2E110 Rechteprobe",
+      })
+      .select("id")
+      .single();
+    probeAusgabe = ausgabe!.id;
+  });
+
+  afterAll(async () => {
+    if (probeAusgabe) await service.from("expenses").delete().eq("id", probeAusgabe);
+    if (probeSatz) await service.from("course_costs").delete().eq("id", probeSatz);
+    if (probeKurs) await service.from("courses").delete().eq("id", probeKurs);
+  });
+
+  it.each(TABELLEN)("zeigt dem Admin Zeilen in %s", async (tabelle) => {
+    const { data, error } = await alsAdmin.from(tabelle).select("*").limit(5);
+    expect(error, error?.message).toBeNull();
+    expect((data ?? []).length, `${tabelle} ist leer — die Prüfung darunter sagt dann nichts`)
+      .toBeGreaterThan(0);
+  });
+
+  it.each(TABELLEN)("gibt einer Lehrkraft keine Zeile aus %s", async (tabelle) => {
+    const { data } = await alsLehrer.from(tabelle).select("*").limit(5);
+    expect(data ?? []).toEqual([]);
+  });
+
+  it.each(TABELLEN)("gibt einem nicht angemeldeten Besucher keine Zeile aus %s", async (tabelle) => {
+    const { data } = await alsNiemand.from(tabelle).select("*").limit(5);
+    expect(data ?? []).toEqual([]);
+  });
+
+  it("lässt eine Lehrkraft keine Ausgabe anlegen", async () => {
+    const { error } = await alsLehrer.from("expenses").insert({
+      category_id: probeKategorie,
+      amount: 999,
+      kind: "einmalig",
+      due_on: "2024-03-09",
+    });
+    expect(error, "Die Lehrkraft durfte schreiben").not.toBeNull();
+  });
+
+  it("lässt eine Lehrkraft keine Kurskosten anlegen", async () => {
+    const { error } = await alsLehrer.from("course_costs").insert({
+      course_id: probeKurs,
+      rent: 999,
+      fee: 999,
+      valid_from: "2025-01-01",
+    });
+    expect(error, "Die Lehrkraft durfte schreiben").not.toBeNull();
+  });
+
+  it("lässt eine Lehrkraft den Showgruppen-Beitrag nicht ändern", async () => {
+    // Kein Fehler, aber auch keine betroffene Zeile: Die Richtlinie filtert
+    // sie weg. Geprüft wird deshalb der Wert danach, nicht die Antwort.
+    const vorher = (
+      await service.from("show_group_settings").select("fee").eq("only_row", true).single()
+    ).data!.fee;
+    await alsLehrer.from("show_group_settings").update({ fee: 999 }).eq("only_row", true);
+    const nachher = (
+      await service.from("show_group_settings").select("fee").eq("only_row", true).single()
+    ).data!.fee;
+    expect(nachher).toBe(vorher);
+  });
+});

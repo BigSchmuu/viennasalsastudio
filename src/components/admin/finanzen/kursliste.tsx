@@ -59,9 +59,11 @@ export function Kursliste({
   const summeErgebnis = summeEinnahmen - summeMiete - summeHonorar - einzelposten;
 
   return (
-    <Card>
+    <Card role="region" aria-labelledby="finanz-kursliste-titel">
       <CardHeader>
-        <CardTitle className="font-heading text-lg">Je Kurs</CardTitle>
+        <CardTitle id="finanz-kursliste-titel" className="font-heading text-lg">
+          Je Kurs
+        </CardTitle>
         <CardDescription>
           Nur Kurse mit Terminen oder Einnahmen im Zeitraum. Ein Flatrate- oder Pass-Beitrag
           wird gleichmäßig auf die Kurse verteilt, die am Tag des Zahlungseingangs belegt waren

@@ -1,6 +1,6 @@
 # PROJ-110: Finanzüberblick — Einnahmen und Ausgaben gegenüberstellen
 
-## Status: In Progress
+## Status: In Review
 **Created:** 2026-12-08
 **Last Updated:** 2026-12-09
 
@@ -555,7 +555,177 @@ Damit sind alle drei Migrationen von PROJ-110 in beiden Datenbanken, und die
 35 Datenbankpruefungen laufen gruen. Der Bereich ist bereit fuer `/qa`.
 
 ## QA Test Results
-_To be added by /qa_
+
+**Geprüft:** 2026-12-09
+**Umgebung:** Testdatenbank (eigenes Supabase-Projekt), Dev-Server auf `http://localhost:3100` mit `.env.test`
+**Profile:** chromium (Desktop Chrome) und Mobile Safari (iPhone 13, 390 px)
+**Prüfer:** QA (Claude)
+
+### Wie geprüft wurde
+
+Drei Ebenen, weil dieses Feature seine Wahrheit an drei Stellen hat:
+
+| Ebene | Was sie beweist | Umfang |
+|-------|-----------------|--------|
+| Datenbank — `tests/PROJ-110-finanzueberblick-db.test.ts` | Die Einnahmenrechnung selbst und die Rechte an den vier neuen Tabellen | 50 Tests |
+| Bibliothek — `src/lib/finanzen/*.test.ts` | Termine, Sätze, Fälligkeiten, Zusammenfassungen und die Fehlerwege | 44 Tests |
+| Oberfläche — `tests/PROJ-110-finanzueberblick.spec.ts` | Der Weg, den der Betreiber wirklich geht: Menü, Eintragen, Ansehen, Abweisen | 19 Tests je Profil |
+
+Alle Oberflächentests laufen im Modus `serial` unter dem Präfix `E2E110E` und räumen vor **und** nach dem Lauf, mit Zählprüfung auf Reste. Der eingestellte Showgruppen-Beitrag wird vorher gelesen und hinterher zurückgestellt.
+
+### Abnahmekriterien
+
+**33 Kriterien: 32 erfüllt, 1 mit Befund.**
+
+#### Einnahmen erfassen — 8/8
+- [x] Lastschrift zählt brutto am `invoice_date` in „Abos (Lastschrift)" → DB „zählt die Lastschrift am Rechnungsdatum", Oberfläche über die Zeile `einnahme-lastschrift`
+- [x] Rechnung an einem Ticket zählt bei „Tickets" → DB „führt ein Ticket getrennt von den Abos"
+- [x] Rückbuchung mindert am `bounced_at`, auch über die Zeitraumgrenze → DB „zieht jede Rückbuchung am Tag der Rückbuchung ab", dazu die beiden Nachbarfälle (nachträglich bezahlt samt Mahngebühr; abgeschrieben)
+- [x] Barzahlung zählt am `paid_on` → DB „zählt die Barzahlung an ihrem Zahltag"
+- [x] Showgruppen-Haken zählt mit festgeschriebenem Betrag innerhalb der Barzahlung → DB „zählt einen Haken erst, wenn er einen Betrag hat", Oberfläche „hält den Beitrag der Showgruppe fest"
+- [x] Verrechnetes Guthaben mindert **nicht** und steht nur als Hinweis → DB „lässt verrechnetes Guthaben aus der Summe heraus", Bibliothek `fasseArten`
+- [x] Zurückgezahlter Storno mindert an seinem Datum → DB „mindert, wenn das Geld zurückgezahlt wurde"
+- [x] Storno als Guthaben mindert nicht → DB „mindert nicht, wenn daraus Guthaben wurde"
+
+#### Ausgaben am Kurs — 4/5
+- [x] 25 € Miete und 60 € Honorar × 4 Termine = 100 € / 240 € → Oberfläche „rechnet Miete und Honorar aus den Terminen des Kurses"
+- [x] Ferientermin kostet nichts → Oberfläche „lässt einen Ferientermin nichts kosten" (eigener Ferieneintrag auf dem dritten Montag)
+- [x] Kursende schneidet die Termine ab → Oberfläche „zählt nur die Termine bis zum Kursende"
+- [x] „gültig ab" lässt die Zeiträume davor unverändert → DB „weist überlappende Kurskosten ab" und „lässt lückenlos anschließende Kurskosten zu", Bibliothek „nimmt je Termin den Satz, der an diesem Tag galt"
+- [ ] **BUG-1:** Ein Kurs ohne hinterlegte Kosten ist gekennzeichnet, und Miete und Honorar stehen als „—" — die **Ergebnis**-Spalte zeigt trotzdem eine Zahl und behauptet damit genau den Gewinn, den der Hinweis verhindern sollte
+
+#### Einzelposten — 5/5
+- [x] Einmalige Ausgabe zählt an ihrem Datum → Oberfläche „trägt eine einmalige und eine monatliche Ausgabe ein" und „zeigt Einnahmen, Ausgaben und Ergebnis für den Zeitraum"
+- [x] Monatlicher Posten zählt in jedem Monat seiner Gültigkeit → Oberfläche „zählt einen monatlichen Posten in jedem Monat seiner Gültigkeit" (dreimal über drei Monate)
+- [x] Beendeter Posten zählt nach dem Ende nicht mehr → Bibliothek „zählt einen beendeten Posten nach dem Ende nicht mehr"
+- [x] Fälligkeitstag außerhalb des Zeitraums → Posten zählt nicht → Oberfläche „zählt einen Posten nicht, wenn sein Fälligkeitstag nicht im Zeitraum liegt", Bibliothek gleichnamig
+- [x] Regel ist in der Liste als Regel mit Gültigkeit erkennbar → Oberfläche (Ausgabenseite: Regeln zuerst, Einmalige danach)
+
+#### Kategorien — 3/3
+- [x] Neue Kategorie steht beim Eintragen zur Wahl → Oberfläche „legt zwei Kategorien an und stellt sie beim Eintragen zur Wahl"
+- [x] Verwendete Kategorie lässt sich nur stilllegen → DB „lässt eine Kategorie nicht löschen, nur stilllegen"
+- [x] Stillgelegte Kategorie verschwindet aus der Auswahl, bleibt in alten Zeiträumen sichtbar → Oberfläche „stellt eine stillgelegte Kategorie nicht mehr zur Wahl, zeigt sie aber weiter"
+
+#### Die Umsatz-Kachel auf `/admin` — 4/4
+- [x] Kachel zeigt die vollständige Einnahme, darunter Lastschrift und Barzahlung getrennt → Bibliothek „summiert die Arten und bildet die zwei Zahlen der Kachel", Oberfläche „nennt auf dem Dashboard denselben Betrag wie der Überblick"
+- [x] Showgruppen-Beitrag steckt in der Barzahlung → DB-Verteilungstests, Bibliothek `fasseArten`
+- [x] Der Verlauf folgt derselben Rechnung → DB „ergibt in der Summe dieselbe Zahl wie die Ansicht nach Art", „ordnet jeden Betrag demselben Tag zu wie die Ansicht nach Art", „lässt die Hinweiszeilen draußen"
+- [x] Kachel und Finanzüberblick nennen für denselben Zeitraum denselben Betrag → Oberfläche „nennt auf dem Dashboard denselben Betrag wie der Überblick" (liest beide Zahlen und vergleicht sie)
+
+#### Die Ansicht — 8/8
+- [x] Einnahmen je Art, Ausgaben je Kategorie, beide Summen und die Differenz → Oberfläche „zeigt Einnahmen, Ausgaben und Ergebnis für den Zeitraum" (drei Kacheln, drei Bereiche, eigene Kategorienzeilen)
+- [x] Flatrate verteilt sich gleichmäßig auf die eingetragenen Kurse → DB „verliert bei der Verteilung keinen Cent" und „teilt einen unteilbaren Betrag cent-genau auf drei Kurse"
+- [x] Flatrate ohne Kursplatz steht unter „nicht zugeordnet" und fehlt nicht in der Summe → DB „nennt einen Flatrate-Beitrag ohne Kursplatz getrennt", Bibliothek `fasseKurse`
+- [x] Tickets und Showgruppe stehen unter „nicht kursbezogen" → DB „ordnet eine Ticketeinnahme keinem Kurs zu"
+- [x] Zeitraumwechsel ändert Summen, Verlauf und Kursliste → Oberfläche „wechselt den Zeitraum über den Filter"
+- [x] Leerzustand statt eines Ergebnisses von 0 € → nur in der Bibliothek beweisbar, siehe unten
+- [x] Fehlermeldung statt einer zu niedrigen Zahl → Bibliothek „wirft bei einem Lesefehler, statt eine leere Summe zurückzugeben" (je Ladefunktion), siehe unten
+- [x] Lehrkraft wird abgewiesen → Oberfläche „weist eine Lehrkraft ab", DB „weist eine Lehrkraft ab" (dreimal, je Funktion)
+
+#### Zwei Dinge, die die Oberfläche nicht beweisen kann
+
+**Der Leerzustand.** 27 Kurse im Bestand haben einen Wochenplan ohne `runs_from`; `occurrencesBetween` findet damit in **jedem** Fenster Termine. Ein Zeitraum ohne jede Zeile ist in dieser Datenbank nicht herstellbar, ohne fremde Daten anzufassen — und eine systemweit leere Lage darf ein Test ohnehin nicht behaupten. Geprüft ist der Leerzustand deshalb über die Bibliothek („ist ohne Posten null", „gibt bei einem leeren Zeitraum Nullen zurück") und über die Kursliste, die ihren eigenen leeren Fall selbst formuliert.
+
+**Die Fehlermeldung.** Ein echter Lesefehler lässt sich in der laufenden App nicht erzwingen, ohne die Datenbank zu beschädigen. Belegt ist er doppelt: die Bibliothek wirft in jeder Ladefunktion statt eine leere Summe zu liefern, und im Lauf der Lehrkraft erscheint im Server-Log genau die erwartete Zeile `Die Einnahmen je Kurs konnten nicht geladen werden` — das zeigt zugleich, dass zwei unabhängige Schlösser greifen (Seitenwache **und** Datenbankfunktion).
+
+### Edge Cases
+
+| Edge Case | Ergebnis |
+|-----------|----------|
+| Kurs ohne hinterlegte Kosten | **BUG-1** — Kennzeichnung und Striche stimmen, die Ergebnis-Spalte nicht |
+| Rücklastschrift über die Zeitraumgrenze | Erfüllt (DB), die Ansicht erklärt die Kassensicht im Hinweistext |
+| Rechnung ohne `collection_item_id` | Erfüllt — zählt unter „Sonstige Rechnungen" |
+| Gutschrift/Storno aus PROJ-46 | Erfüllt — mindert nur bei `refunded_externally` |
+| Doppelte Minderung (beide Fallen) | Erfüllt — beide laufen als Hinweis mit `zaehlt = false` |
+| Flatrate mit Kursen in verschiedenen Zeiträumen | Erfüllt — DB „verteilt nach der Belegung am Zahlungstag, nicht nach der von heute" |
+| Kurs mit mehreren Terminen pro Woche | **Gegenstandslos:** `course_schedule.course_id` ist `unique`, ein Kurs hat genau einen Wochentag. Der Edge Case kann nicht eintreten und sollte aus der Spezifikation gestrichen werden |
+| Zeitraum in der Zukunft | Erfüllt — Oberfläche „zeigt für einen Zeitraum in der Zukunft keinen Vergleich" |
+| Stillgelegte Kategorie mit alten Ausgaben | Erfüllt — Oberfläche, Kategorie verschwindet aus der Auswahl und bleibt in der Aufschlüsselung |
+| Showgruppen-Haken aus der Zeit vor dem Feature | Erfüllt — DB „füllt die Haken ohne Betrag mit dem eingestellten Beitrag" und „trägt fehlende Beträge nur mit eingestelltem Beitrag nach" |
+| Kurs gelöscht, Ausgaben bleiben | **BUG-3** — die Migration hat `on delete cascade`, die Spezifikation verlangt das Gegenteil |
+
+### Security Audit (Red Team)
+
+Keine Funde.
+
+- [x] **Anmeldung:** Ohne Anmeldung führt jede der drei Adressen zur Anmeldeseite (Oberfläche „weist einen nicht angemeldeten Besucher zur Anmeldung")
+- [x] **Rechte, erste Stufe:** Alle 9 Server Actions des Features rufen `requireAdmin()` — nachgezählt, 9 von 9
+- [x] **Rechte, zweite Stufe:** RLS auf allen vier neuen Tabellen, je Rolle geprüft — 15 Tests über `expense_categories`, `course_costs`, `expenses`, `show_group_settings` × Admin/Lehrkraft/Anonym, dazu drei Schreibversuche einer Lehrkraft, alle abgewiesen
+- [x] **Rechte, dritte Stufe:** Die drei Datenbankfunktionen prüfen selbst auf `current_role() = 'admin'`; `finanz_zahlungsstrom_intern` ist von außen überhaupt nicht aufrufbar (DB „macht den Zahlungsstrom selbst nicht aufrufbar")
+- [x] **Honorare bleiben verborgen:** Eine Lehrkraft kommt weder an die Seite noch an die Funktionen noch an die Tabellen
+- [x] **Einbettung von Markup:** `<img src=x onerror=alert(1)>` als Kategoriename bleibt Text — in der Liste **und** in der Auswahl. Kein Element mit `src="x"` im Dokument, und kein Dialog ging auf (der direkte Beweis, dass nichts ausgeführt wurde)
+- [x] **Keine personenbezogenen Daten:** Die Seite zeigt Summen, Kategorien und Kursnamen. Kein Kundenname, keine E-Mail-Adresse, keine IBAN — auch nicht in den Antworten der Datenbankfunktionen, die nur Summen und Kurs-IDs zurückgeben
+- [x] **Kein Service-Key, kein `dangerouslySetInnerHTML`** in den neuen Dateien — beides nachgesucht
+- [x] **Eingabegrenzen in der Datenbank:** Fälligkeitstag über 28 abgewiesen, monatlicher Posten ohne Fälligkeitstag abgewiesen, einmaliger Posten mit Gültigkeit abgewiesen, überlappende Kurskosten abgewiesen
+
+### Regression
+
+- [x] Vollständige Vitest-Suite: 1362 Tests grün (nach den Änderungen an `/admin` und `/admin/showgruppe`)
+- [x] Die Navigationsprüfung aus PROJ-17 bleibt grün, obwohl ein Punkt dazugekommen ist
+- [x] Dashboard und Verlauf rechnen nach dem Umbau dieselbe Zahl wie der neue Bereich — das ist der Zweck des Features und ist eigens geprüft
+
+### Bugs Found
+
+#### BUG-1 — Die Ergebnis-Spalte macht aus einem Kurs ohne Kosten einen Gewinn
+**Schwere:** Medium
+**Ort:** [kursliste.tsx:120](../src/components/admin/finanzen/kursliste.tsx#L120), Sortierung in [kursliste.tsx:50-52](../src/components/admin/finanzen/kursliste.tsx#L50-L52)
+
+**Schritte:**
+1. Einen Kurs mit Terminen und Einnahmen im Zeitraum ohne hinterlegte Kurskosten lassen
+2. `/admin/finanzen` für diesen Zeitraum öffnen
+3. Die Zeile des Kurses in der Liste „Je Kurs" ansehen
+
+**Erwartet:** Was in Miete und Honorar steht, steht auch im Ergebnis: ein „—". Die Spezifikation verlangt ausdrücklich „kein stilles 0 €", und der Hinweis an der Zeile sagt, dass die Kosten fehlen.
+**Tatsächlich:** Miete und Honorar zeigen „—", das Ergebnis zeigt den vollen Einnahmebetrag. Die Zeile liest sich als reiner Gewinn.
+
+**Erschwerend:** Die Liste sortiert aufsteigend nach Ergebnis — „das schlechteste Ergebnis steht oben". Ein Kurs ohne Sätze landet damit am profitabelsten Ende und steht genau dort, wo der Betreiber nach seinen besten Kursen sucht. Dieselbe Ursache trifft die Fußzeile: die Summe Ergebnis rechnet diese Kurse als kostenlos mit.
+
+**Hinweis:** Der Oberflächentest „kennzeichnet einen Kurs ohne hinterlegte Kosten statt 0 € zu zeigen" ist grün — er prüft den Hinweis und die beiden Striche, nicht die Ergebnis-Spalte. Beim Beheben gehört eine Zusicherung für diese Zelle dazu.
+
+#### BUG-2 — „Laufender Monat" lässt alte Datumswerte in den Feldern stehen
+**Schwere:** Medium — **bestehender Fehler, nicht von PROJ-110 verursacht** (seit PROJ-17, `f49a7e7`, 2026-08-18)
+**Ort:** [period-filter.tsx:20-21](../src/components/admin/analytics/period-filter.tsx#L20-L21) und [period-filter.tsx:33-36](../src/components/admin/analytics/period-filter.tsx#L33-L36)
+
+**Schritte:**
+1. `/admin/finanzen` öffnen
+2. Von `2023-05-01`, Bis `2023-05-31` eintragen, „Anwenden"
+3. „Laufender Monat" klicken
+
+**Erwartet:** Die Seite zeigt den laufenden Monat, und die Felder zeigen ihn auch.
+**Tatsächlich:** Die Seite zeigt den laufenden Monat, in den Feldern steht weiter Mai 2023. Wer jetzt „Anwenden" klickt — etwa um nach einem Blick wieder dorthin zurückzukehren, wo er war — springt ungewollt in den Mai 2023 zurück.
+
+**Ursache:** `useState(from)` und `useState(to)` setzen den Entwurf einmal beim Montieren. `resetToCurrentMonth` ruft `router.push(pathname)`, ändert also nur die Adresse; die Komponente bleibt montiert, und die Entwurfswerte bleiben stehen. Es ist der bekannte Fall „Zustand aus Prop initialisiert, dann veraltet" — die Felder bräuchten einen Abgleich auf die Props.
+
+**Reichweite:** Derselbe Filter steckt auf `/admin`, `/admin/barzahlungen`, `/admin/kuendigungen`, `/admin/probestunden` und `/admin/finanzen`. Eine Behebung in `period-filter.tsx` gilt für alle fünf.
+
+#### BUG-3 — Kurskosten verschwinden mit dem Kurs
+**Schwere:** Low
+**Ort:** [20261208230000_proj110_finanzueberblick.sql:78](../supabase/migrations/20261208230000_proj110_finanzueberblick.sql#L78)
+
+`course_costs.course_id` ist `references public.courses(id) on delete cascade`. Der Edge Case der Spezifikation sagt das Gegenteil: „wird der Kurs entfernt, darf die Vergangenheit nicht verschwinden (kein `on delete cascade` ohne Ersatz)". Wird ein Kurs gelöscht, verschwinden seine Sätze — und ein vergangener Monat rechnet danach ohne diese Kosten, ohne es zu sagen.
+
+**Warum trotzdem Low:** `course_bookings.course_id` und `subscriptions.course_id` sind `on delete restrict`. Ein Kurs mit Buchung oder Abo lässt sich also gar nicht löschen. Betroffen ist nur ein Kurs, den nie jemand gebucht hat — der kann aber durchaus Termine und damit Miete gekostet haben.
+
+**Zur Behebung** wäre zu entscheiden, was an die Stelle des Löschens tritt: `on delete restrict` (dann lässt sich ein Kurs mit Sätzen nicht mehr löschen) oder ein `on delete set null` mit festgehaltenem Kursnamen an der Kostenzeile. Das ist eine Produktentscheidung und gehört vor die Migration — das sieht die Hausregel für Schemaänderungen so vor.
+
+### Prüfzahlen
+
+| Suite | Tests |
+|-------|-------|
+| Datenbank (`tests/PROJ-110-finanzueberblick-db.test.ts`) | 50 |
+| Bibliothek (`src/lib/finanzen`, 4 Dateien) | 44 |
+| Oberfläche (`tests/PROJ-110-finanzueberblick.spec.ts`, 2 Profile) | 38 (19 × 2) |
+| **Summe für PROJ-110** | **132** |
+
+### Bewertung
+
+**Nicht blockierend für die Auslieferung — aber BUG-1 sollte vorher weg.**
+
+Kein Critical, kein High. Die Rechnung selbst stimmt an jeder geprüften Stelle, und die Rechte halten dreifach. BUG-1 ist formal nur Medium, trifft aber genau die Frage, für die der Betreiber diesen Bereich geöffnet hat — „trägt sich dieser Kurs?" — und beantwortet sie für einen Kurs ohne hinterlegte Kosten falsch, und zwar zu optimistisch. Das ist eine halbe Stunde Arbeit und nimmt dem Bereich die einzige Zahl, der man nicht glauben darf.
+
+BUG-2 ist älter als dieses Feature und betrifft fünf Seiten; er gehört in einen eigenen Durchgang. BUG-3 ist eine Entscheidung, nicht ein Handgriff.
+
+**Status:** bleibt **In Review**, bis über BUG-1 entschieden ist.
 
 ## Deployment
 _To be added by /deploy_
