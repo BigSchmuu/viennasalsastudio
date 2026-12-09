@@ -189,7 +189,11 @@
 
 | PROJ-110 | Finanzüberblick — Einnahmen und Ausgaben gegenüberstellen | Deployed | [PROJ-110](../features/PROJ-110-finanzueberblick.md) | 2026-12-08 |
 
+| PROJ-111 | Gutschein — Dauerrabatt oder nur die erste Abbuchung | Planned | [PROJ-111](../features/PROJ-111-gutschein-dauer-oder-erste-abbuchung.md) | 2026-12-09 |
+
+| PROJ-112 | Kurse anklickbar — von der Zahl zum Kurs | Planned | [PROJ-112](../features/PROJ-112-kurse-anklickbar.md) | 2026-12-09 |
+
 <!-- Add features above this line -->
 
 
-## Next Available ID: PROJ-111
+## Next Available ID: PROJ-113
