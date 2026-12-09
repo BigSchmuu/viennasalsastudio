@@ -69,7 +69,7 @@ async function raeumeAuf() {
   const kursIds = (kurse ?? []).map((k) => k.id);
   if (kursIds.length > 0) {
     // Zuerst die Kosten: `course_costs.course_id` ist seit PROJ-110/BUG-3 auf
-    // „on delete set null" — ein Kurs, der mit Kostenzeile gelöscht wird,
+    // „on delete set null“ — ein Kurs, der mit Kostenzeile gelöscht wird,
     // hinterlässt sonst genau die verwaiste Zeile, die diese Suite danach
     // nicht mehr findet.
     await svc.from("course_costs").delete().in("course_id", kursIds);
@@ -109,11 +109,19 @@ async function kursAnlegen(
   name: string,
   raumId: string,
   zeitraum: { von: string; bis: string },
-  plan: { wochentag: number; beginn: string } | null
+  plan: { wochentag: number; beginn: string } | null,
+  level: string | null = null
 ): Promise<string> {
   const { data, error } = await svc
     .from("courses")
-    .insert({ name, room_id: raumId, price: 60, runs_from: zeitraum.von, runs_until: zeitraum.bis })
+    .insert({
+      name,
+      room_id: raumId,
+      price: 60,
+      runs_from: zeitraum.von,
+      runs_until: zeitraum.bis,
+      level,
+    })
     .select("id")
     .single();
   if (error) throw new Error(`PROJ-112 Kurs ${name}: ${error.message}`);
@@ -130,11 +138,26 @@ async function kursAnlegen(
   return data!.id;
 }
 
-test.beforeAll(async () => {
+test.beforeAll(async ({}, pruefinfo) => {
+  pruefinfo.setTimeout(180_000);
+  // Den Entwicklungsserver einmal vorab /login uebersetzen lassen.
+  //
+  // Auf WebKit dauerte das beim ersten Aufruf laenger als die drei
+  // Anmeldeversuche einer Pruefung zusammen (49,6 s im Lauf vom 2026-12-09).
+  // Die erste Pruefung der Datei scheiterte dann an der Anlaufzeit des Servers
+  // und nicht an ihrem Gegenstand — ein wechselnder Fehlschlag, der nach einem
+  // Fehler im Code aussieht. Die Wartezeit gehoert deshalb hierher.
+  const basis = String(pruefinfo.project.use.baseURL ?? "http://localhost:3100");
+  try {
+    await fetch(`${basis}/login`, { signal: AbortSignal.timeout(150_000) });
+  } catch {
+    // Macht nichts: Scheitert der Vorablauf, versucht es die Anmeldung erneut.
+  }
+
   await raeumeAuf();
 
   // Zwei Räume mit **verschiedenen** Namen. Die Testdatenbank hat zwei Räume
-  // namens „Saal 1 (Groß)" — eine Prüfung, die den Raumnamen als Unterscheidung
+  // namens „Saal 1 (Groß)“ — eine Prüfung, die den Raumnamen als Unterscheidung
   // behauptet, wäre mit ihnen keine.
   const { data: raeume, error: raumFehler } = await svc
     .from("rooms")
@@ -163,10 +186,14 @@ test.beforeAll(async () => {
   }
 
   // Die beiden gleichnamigen Kurse — der Fall, um den es in PROJ-112 geht.
-  kursMontag = await kursAnlegen(NAME_GLEICH, eindeutig[0].id, MAERZ, {
-    wochentag: 0,
-    beginn: "18:00",
-  });
+  kursMontag = await kursAnlegen(
+    NAME_GLEICH,
+    eindeutig[0].id,
+    MAERZ,
+    { wochentag: 0, beginn: "18:00" },
+    // Ein Level, damit der Levelfilter ihn ausschliessen kann (BUG-1).
+    "beginner"
+  );
   kursMittwoch = await kursAnlegen(NAME_GLEICH, eindeutig[1].id, MAERZ, {
     wochentag: 2,
     beginn: "20:30",
@@ -300,7 +327,7 @@ test.describe("PROJ-112 Kurse anklickbar", () => {
     const zeile = page.getByRole("row").filter({ hasText: NAME_OHNE_PLAN });
     await expect(zeile, await meldungen(page)).toHaveCount(1);
     // Der Raum ist bekannt, Wochentag und Beginn nicht. Dann steht nur der Raum
-    // da — kein Strich, keine erfundene Uhrzeit, kein „—" als Wochentag.
+    // da — kein Strich, keine erfundene Uhrzeit, kein „—“ als Wochentag.
     const link = kurslink(zeile, NAME_OHNE_PLAN);
     await expect(link).toContainText(raumA);
     await expect(link).not.toContainText("·");
@@ -353,7 +380,7 @@ test.describe("PROJ-112 Kurse anklickbar", () => {
 
     // Der Kurs lief im März 2023, ist also beendet und vom Filter verborgen.
     await expect(tab.locator(`#kurs-${kursMontag}`)).toBeVisible();
-    // Der Schalter steht trotzdem noch auf „beendete verbergen" — gezeigt wird
+    // Der Schalter steht trotzdem noch auf „beendete verbergen“ — gezeigt wird
     // die Ausnahme, nicht ein umgelegter Schalter. Ein aus der Adresse
     // abgeleiteter Schalterzustand veraltete beim nächsten Klick (BUG-2 zu
     // PROJ-110), und genau das soll hier nicht passieren.
@@ -502,6 +529,56 @@ test.describe("PROJ-112 Kurse anklickbar", () => {
     await expect(
       kurslink(zeileMitAngaben(page, `Mittwoch · 20:30 · ${raumB}`), NAME_GLEICH)
     ).toHaveAttribute("href", `/admin/kurse?kurs=${kursMittwoch}#kurs-${kursMittwoch}`);
+  });
+
+  test("zeigt den genannten Kurs weiter, wenn der Levelfilter ihn ausschließt (BUG-1)", async ({
+    page,
+  }) => {
+    await anmelden(page, ADMIN);
+    await gehZu(page, `/admin/kurse?kurs=${kursMontag}`);
+    await expect(page.locator(`#kurs-${kursMontag}`)).toBeVisible();
+
+    // Den Filter über die Oberfläche setzen: Genau diesen Weg geht der
+    // Betreiber, und nur auf ihm bleibt die Kurskennung in der Adresse stehen.
+    await page.waitForLoadState("networkidle");
+    await page.waitForTimeout(1200);
+    await page.locator("#course-level-filter").click();
+    await page.getByRole("option", { name: "Advanced" }).click();
+    await expect(page).toHaveURL(/level=advanced/, { timeout: 15_000 });
+
+    // Der Kurs ist „Beginner“ und steht trotzdem da — ein Filter darf den
+    // verlinkten Kurs nicht verbergen (Produktentscheidung zu PROJ-112).
+    await expect(page.locator(`#kurs-${kursMontag}`), await meldungen(page)).toBeVisible();
+    // Und die Seite behauptet nicht mehr, es gebe den Kurs nicht mehr.
+    await expect(page.getByText(/Den aufgerufenen Kurs gibt es nicht mehr/)).toHaveCount(0);
+    // Sondern sagt, warum diese Zeile dem Filter widerspricht.
+    await expect(page.getByText(/passt nicht zum gesetzten Filter/)).toBeVisible();
+  });
+
+  test("meldet eine unbekannte Kennung auch bei gesetztem Filter", async ({ page }) => {
+    await anmelden(page, ADMIN);
+    await gehZu(page, "/admin/kurse?kurs=00000000-0000-0000-0000-000000000000&level=advanced");
+
+    // Die Ausnahme für den genannten Kurs darf den Hinweis nicht verschlucken.
+    await expect(page.getByText(/Den aufgerufenen Kurs gibt es nicht mehr/)).toBeVisible();
+    await expect(page.getByText(/passt nicht zum gesetzten Filter/)).toHaveCount(0);
+  });
+
+  test("lässt keine Filterbedingung über die Kurskennung einschmuggeln", async ({ page }) => {
+    await anmelden(page, ADMIN);
+    // Seit BUG-1 geht die Kennung als Text in einen PostgREST-Filter. Hielte
+    // die Formprüfung nicht, würde dieser Wert eigene Bedingungen anhängen —
+    // die Abfrage scheiterte, und die Liste wäre leer.
+    await gehZu(
+      page,
+      `/admin/kurse?level=advanced&kurs=${encodeURIComponent("x,name.like.*")}`
+    );
+
+    await expect(page.getByRole("button", { name: "Neuer Kurs" })).toBeVisible();
+    await expect(page.getByText("Noch keine Kurse vorhanden.")).toHaveCount(0);
+    await expect(page.locator("tbody tr").first(), await meldungen(page)).toBeVisible();
+    // Keine Kennung, die eine sein könnte: Der Hinweis steht, die Liste bleibt.
+    await expect(page.getByText(/Den aufgerufenen Kurs gibt es nicht mehr/)).toBeVisible();
   });
 
   test("öffnet einer Lehrkraft über den Link keine Kursverwaltung", async ({ page }) => {

@@ -158,7 +158,17 @@ export function CourseManager({
     : courses.filter(
         (c) => c.runsUntil === null || c.runsUntil >= heute || c.id === hervorgehoben
       );
-  const genannterFehlt = hervorgehoben !== null && !courses.some((c) => c.id === hervorgehoben);
+  const genannterKurs =
+    hervorgehoben !== null ? (courses.find((c) => c.id === hervorgehoben) ?? null) : null;
+  const genannterFehlt = hervorgehoben !== null && genannterKurs === null;
+  // PROJ-112, BUG-1: Der genannte Kurs steht in der Liste, auch wenn Level
+  // oder Tanzstil ihn ausschliessen wuerden (die Ausnahme sitzt in der
+  // Abfrage). Eine Zeile, die dem gesetzten Filter widerspricht, braucht
+  // dann einen Satz dazu — sonst ist sie selbst eine kleine Unwahrheit.
+  const genannterTrotzFilter =
+    genannterKurs !== null &&
+    ((initialLevel !== "" && genannterKurs.level !== initialLevel) ||
+      (initialDanceStyle !== "" && genannterKurs.danceStyleId !== initialDanceStyle));
   const [deleteTarget, setDeleteTarget] = useState<CourseRow | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [waitlistTarget, setWaitlistTarget] = useState<CourseRow | null>(null);
@@ -264,6 +274,15 @@ export function CourseManager({
           <AlertDescription>
             Den aufgerufenen Kurs gibt es nicht mehr — vermutlich wurde er gelöscht. Darunter
             stehen alle vorhandenen Kurse.
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {genannterTrotzFilter && (
+        <Alert>
+          <AlertDescription>
+            Der hervorgehobene Kurs passt nicht zum gesetzten Filter. Er steht trotzdem in der
+            Liste — es ist der Kurs, dem du hierher gefolgt bist.
           </AlertDescription>
         </Alert>
       )}

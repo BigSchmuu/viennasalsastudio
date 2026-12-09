@@ -1,6 +1,6 @@
 # PROJ-112: Kurse anklickbar — von der Zahl zum Kurs
 
-## Status: In Review
+## Status: Approved
 **Created:** 2026-12-09
 **Last Updated:** 2026-12-09
 
@@ -147,6 +147,8 @@ meiste davon passt klein hinter den Namen; der Rest ist einen Klick entfernt.
 | Der genannte Kurs wird von der Filterregel ausgenommen, statt den Schalter „beendete zeigen“ umzulegen | Der Schalter ist Zustand im Browser. Aus der Adresse abgeleiteter Zustand veraltet beim nächsten Klick — genau die Falle, die BUG-2 in PROJ-110 war. Eine Ausnahme merkt sich nichts und kann deshalb nicht veralten | 2026-12-09 |
 | Echter Link mit neuem Tab statt Navigation im Code | Mittelklick und Rechtsklick funktionieren wie überall; der Bestätigen-Dialog wird gar nicht verlassen, die Eingabe bleibt | 2026-12-09 |
 | Keine neuen Pakete | Tabelle, Dialog, Abzeichen und Verlinkung sind vorhanden | 2026-12-09 |
+| Die Ausnahme für den genannten Kurs sitzt in der Abfrage, nicht nur in der Anzeige | Level und Tanzstil filtert die Seite in der Datenbank. Eine Ausnahme nur in der Anzeige käme zu spät: Der Kurs wäre gar nicht geladen — genau das war BUG-1 | 2026-12-09 |
+| Die Kurskennung wird auf ihre Form geprüft, bevor sie in den Filter geht | Sie wird als Text in einen PostgREST-Ausdruck gesetzt. Ohne Prüfung hängt ein Wert wie `x,name.like.*` eigene Bedingungen an, die Abfrage scheitert, und die Kursliste ist leer | 2026-12-09 |
 
 ---
 <!-- Sections below are added by subsequent skills -->
@@ -297,7 +299,7 @@ belegt, siehe unten.
 |-------|-----------------|--------|
 | Baustein — `src/components/admin/kurshinweis.test.tsx` | Die Angabenzeile nennt nur, was bekannt ist; ohne Kennung kein Link; Montag ist Wochentag 0 | 9 Prüfungen |
 | Seite — `src/components/admin/finanzen/kurskosten-manager.test.tsx`, `src/lib/finanzen/laden.test.ts` | Link in der Kostenzeile, kein Link beim gelöschten Kurs, die Angaben reisen mit den Terminen mit | 18 Prüfungen |
-| Oberfläche — `tests/PROJ-112-kurse-anklickbar.spec.ts` | Der Weg, den der Betreiber geht: klicken, springen, zurückkommen — und der Preis, der dabei stehen bleibt | 13 Prüfungen **je Profil** |
+| Oberfläche — `tests/PROJ-112-kurse-anklickbar.spec.ts` | Der Weg, den der Betreiber geht: klicken, springen, zurückkommen — und der Preis, der dabei stehen bleibt | 16 Prüfungen **je Profil** |
 
 Die Oberflächenprüfungen laufen im Modus `serial` unter dem Präfix `E2E112`, an
 **zwei gleichnamigen Kursen** im März 2023 — dem Fall, um den es geht. Sie räumen vor
@@ -309,6 +311,12 @@ Zeile, die eine Aufräumung über `course_id` nicht mehr findet.
 Der Zeitraum ist bewusst weit weg vom Tagesgeschäft, und geprüft wird nur an eigenen
 Zeilen. Eine Prüfung gegen die Gesamtzahlen der Seite wäre falsch: Diese Datenbank ist
 keine leere Bühne.
+
+Vor dem Lauf holt der Vorablauf einmal `/login`. Auf WebKit brauchte der
+Entwicklungsserver für die erste Übersetzung dieser Seite länger als die drei
+Anmeldeversuche einer Prüfung zusammen (49,6 s) — die erste Prüfung der Datei scheiterte
+dann an der Anlaufzeit und nicht an ihrem Gegenstand. Genau die Sorte wechselnder
+Fehlschlag, die nach einem Fehler im Code aussieht und keiner ist.
 
 ### Abnahmekriterien
 
@@ -388,14 +396,31 @@ PROJ-48 (Stapel-Vorschau), PROJ-110 (Kurskosten, Kursliste, gelöschter Kurs) un
 - **Nicht am Feature vorbei:** Der Hinweis ist selbst eine Zusage dieses Features („keine leere Seite und kein Fehler“). Dass er stattdessen etwas Falsches sagt, ist genau die Sorte Behauptung, die PROJ-110/BUG-1 abgeschafft hat
 - **Priorität:** vor der Auslieferung — es ist nichts gepusht, also kostet die Behebung hier nichts außer der Behebung selbst
 
+**Behoben am 2026-12-09.** Entschieden wurde die erste von drei Möglichkeiten: Der
+genannte Kurs bleibt sichtbar, so wie beim Beendet-Filter. Das ist die Festlegung, die
+schon in den Produktentscheidungen steht.
+
+| Datei | Was sich geändert hat |
+|-------|------------------------|
+| `src/app/admin/kurse/page.tsx` | Level- und Tanzstilfilter nehmen den genannten Kurs aus: statt `.eq(…)` ein `or(<Filter>, id.eq.<Kennung>)`. Zwei Filter nebeneinander bleiben eine Ausnahme — der genannte Kurs erfüllt beide Bedingungen |
+| `src/components/admin/courses/course-manager.tsx` | Ein Satz an der Zeile, die dem Filter widerspricht: „Der hervorgehobene Kurs passt nicht zum gesetzten Filter.“ Ohne ihn wäre die Zeile selbst eine kleine Unwahrheit |
+
+**Die Kennung geht damit als Text in einen Datenbankfilter** — und wird deshalb vorher
+auf ihre Form geprüft. Ein Wert wie `x,name.like.*` würde sonst eigene Filterbedingungen
+einschmuggeln; die Abfrage scheiterte, und die Kursliste wäre leer. Level und Tanzstil
+standen schon auf einer Liste erlaubter Werte, die Kennung bekommt jetzt ihre Form
+geprüft. Drei neue Prüfungen halten das fest: der Kurs bleibt trotz Levelfilter sichtbar,
+eine unbekannte Kennung wird auch bei gesetztem Filter gemeldet, und `x,name.like.*`
+lässt die Liste unversehrt.
+
 ### Zusammenfassung
 
 - **Abnahmekriterien:** 14/14 erfüllt
 - **Randfälle:** 6/6 — fünf gemessen, einer (`pending_name`) am Code
-- **Prüfzahlen:** 27 Baustein- und Seitenprüfungen, 1385 in `src` gesamt, **26 Oberflächenprüfungen** (13 je Profil, chromium und Mobile Safari)
-- **Gefundene Fehler:** 1 (0 kritisch, 0 hoch, 1 mittel, 0 niedrig)
+- **Prüfzahlen:** 27 Baustein- und Seitenprüfungen, 1385 in `src` gesamt, **32 Oberflächenprüfungen** (16 je Profil, chromium und Mobile Safari)
+- **Gefundene Fehler:** 1 (0 kritisch, 0 hoch, 1 mittel, 0 niedrig) — **behoben und nachgeprüft**
 - **Sicherheit:** bestanden
-- **Produktionsreif:** ja, nach den Regeln (kein kritischer und kein hoher Fehler) — **empfohlen wird trotzdem, BUG-1 vorher zu beheben**, weil noch nichts gepusht ist und der Hinweis sonst etwas Falsches behauptet
+- **Produktionsreif:** ja. Kein offener Befund; Lint, `tsc --noEmit` und `npm run build` sauber
 
 ## Deployment
 _To be added by /deploy_

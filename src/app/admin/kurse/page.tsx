@@ -32,8 +32,26 @@ export default async function CoursesPage({
     )
     .order("created_at", { ascending: true });
 
+  // PROJ-112, BUG-1: Der genannte Kurs bleibt sichtbar, auch wenn ein Filter
+  // ihn ausschliessen wuerde. Ohne diese Ausnahme war er gar nicht geladen —
+  // und die Seite behauptete dann, es gebe ihn nicht mehr, obwohl er laeuft.
+  //
+  // Die Kennung geht als Text in einen PostgREST-Filter. Sie muss deshalb
+  // vorher geprueft werden: Ein Wert wie `x,name.like.*` wuerde sonst eigene
+  // Filterbedingungen einschmuggeln. Level und Tanzstil stehen schon auf einer
+  // Liste erlaubter Werte, die Kennung bekommt ihre Form geprueft.
+  const kursKennung = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+    params.kurs ?? ""
+  )
+    ? params.kurs!
+    : null;
+
   const isValidLevel = (levelValues as readonly string[]).includes(params.level ?? "");
-  if (isValidLevel) coursesQuery = coursesQuery.eq("level", params.level!);
+  if (isValidLevel) {
+    coursesQuery = kursKennung
+      ? coursesQuery.or(`level.eq.${params.level},id.eq.${kursKennung}`)
+      : coursesQuery.eq("level", params.level!);
+  }
 
   const [
     danceStylesRes,
@@ -77,7 +95,13 @@ export default async function CoursesPage({
   // dance_style value is ignored instead of causing a silent PostgREST query
   // error that would otherwise look like a legitimate 0-result filter.
   const isValidDanceStyle = danceStyles.some((s) => s.id === params.dance_style);
-  if (isValidDanceStyle) coursesQuery = coursesQuery.eq("dance_style_id", params.dance_style!);
+  if (isValidDanceStyle) {
+    // Zwei Ausnahmen nebeneinander bleiben eine Ausnahme: Der genannte Kurs
+    // erfuellt beide Bedingungen und ist damit in jedem Fall dabei.
+    coursesQuery = kursKennung
+      ? coursesQuery.or(`dance_style_id.eq.${params.dance_style},id.eq.${kursKennung}`)
+      : coursesQuery.eq("dance_style_id", params.dance_style!);
+  }
 
   const coursesRes = await coursesQuery;
   const locations: SimpleOption[] = locationsRes.data ?? [];

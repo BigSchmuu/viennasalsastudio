@@ -191,7 +191,7 @@
 
 | PROJ-111 | Gutschein — Dauerrabatt oder nur die erste Abbuchung | Planned | [PROJ-111](../features/PROJ-111-gutschein-dauer-oder-erste-abbuchung.md) | 2026-12-09 |
 
-| PROJ-112 | Kurse anklickbar — von der Zahl zum Kurs | In Review | [PROJ-112](../features/PROJ-112-kurse-anklickbar.md) | 2026-12-09 |
+| PROJ-112 | Kurse anklickbar — von der Zahl zum Kurs | Approved | [PROJ-112](../features/PROJ-112-kurse-anklickbar.md) | 2026-12-09 |
 
 <!-- Add features above this line -->
 
