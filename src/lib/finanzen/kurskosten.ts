@@ -26,7 +26,13 @@ export type Kurskosten = {
   termineOhneSatz: number;
 };
 
-export function satzAm(saetze: Kostensatz[], datum: string): Kostensatz | null {
+/**
+ * Der Satz, der an einem Tag gilt — oder null.
+ *
+ * Generisch, damit die Oberflaeche ihre eigenen Felder (die Kennung des
+ * Satzes) behaelt und nicht ein zweites Mal suchen muss.
+ */
+export function satzAm<T extends Kostensatz>(saetze: T[], datum: string): T | null {
   for (const satz of saetze) {
     if (datum < satz.gueltigAb) continue;
     if (satz.gueltigBis !== null && datum > satz.gueltigBis) continue;

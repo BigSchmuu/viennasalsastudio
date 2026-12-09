@@ -4,6 +4,8 @@ import {
   fasseKurse,
   ladeEinnahmen,
   ladeEinnahmenJeKurs,
+  ladeEinnahmenJeTag,
+  summeImZeitraum,
 } from "@/lib/finanzen/einnahmen";
 
 type Antwort = { data: unknown; error: unknown };
@@ -114,5 +116,63 @@ describe("ladeEinnahmenJeKurs", () => {
     await expect(
       ladeEinnahmenJeKurs(supabase, "2026-12-01", "2026-12-31")
     ).rejects.toThrow(/Einnahmen je Kurs konnten nicht geladen werden/);
+  });
+});
+
+describe("ladeEinnahmenJeTag", () => {
+  it("fasst mehrere Zeilen desselben Tages zusammen", async () => {
+    const supabase = client({
+      data: [
+        { datum: "2026-12-01", betrag: 60 },
+        { datum: "2026-12-01", betrag: "40" },
+        { datum: "2026-12-05", betrag: -20 },
+      ],
+      error: null,
+    });
+
+    const jeTag = await ladeEinnahmenJeTag(supabase, "2026-12-01", "2026-12-31");
+    expect(jeTag.get("2026-12-01")).toBe(100);
+    expect(jeTag.get("2026-12-05")).toBe(-20);
+  });
+
+  it("wirft bei einem Lesefehler", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const supabase = client({ data: null, error: { message: "boom" } });
+
+    await expect(
+      ladeEinnahmenJeTag(supabase, "2026-12-01", "2026-12-31")
+    ).rejects.toThrow(/Einnahmenverlauf konnte nicht geladen werden/);
+  });
+});
+
+describe("summeImZeitraum", () => {
+  const jeTag = new Map([
+    ["2026-11-30", 10],
+    ["2026-12-01", 60],
+    ["2026-12-15", 40],
+    ["2026-12-31", 5],
+    ["2027-01-01", 100],
+  ]);
+
+  it("zaehlt beide Grenztage mit", () => {
+    expect(summeImZeitraum(jeTag, "2026-12-01", "2026-12-31")).toBe(105);
+  });
+
+  it("laesst alles ausserhalb draussen", () => {
+    expect(summeImZeitraum(jeTag, "2026-12-02", "2026-12-30")).toBe(40);
+  });
+
+  // Zwei Balken duerfen zusammen nicht mehr und nicht weniger ergeben als
+  // einer ueber den ganzen Zeitraum — sonst zeigt der Verlauf eine andere
+  // Summe als die Kachel darueber.
+  it("teilt einen Zeitraum verlustfrei", () => {
+    const ganz = summeImZeitraum(jeTag, "2026-12-01", "2026-12-31");
+    const erste = summeImZeitraum(jeTag, "2026-12-01", "2026-12-15");
+    const zweite = summeImZeitraum(jeTag, "2026-12-16", "2026-12-31");
+    expect(erste + zweite).toBe(ganz);
+  });
+
+  it("gibt bei einem leeren Zeitraum null zurueck", () => {
+    expect(summeImZeitraum(new Map(), "2026-12-01", "2026-12-31")).toBe(0);
   });
 });

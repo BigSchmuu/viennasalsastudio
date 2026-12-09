@@ -152,3 +152,48 @@ export async function ladeEinnahmenJeKurs(
 
   return fasseKurse(data ?? []);
 }
+
+/**
+ * Die Tagessummen eines Zeitraums — die Grundlage des Verlaufsgraphen.
+ *
+ * Aus derselben inneren Funktion wie `ladeEinnahmen`. Ein eigener Rechenweg
+ * fuer den Graphen waere eine zweite Wahrheit: Der Graph wuerde dann eine
+ * andere Geschichte erzaehlen als die Kachel darueber.
+ */
+export async function ladeEinnahmenJeTag(
+  supabase: Client,
+  von: string,
+  bis: string
+): Promise<Map<string, number>> {
+  const { data, error } = await supabase.rpc("finanz_einnahmen_je_tag", {
+    p_von: von,
+    p_bis: bis,
+  });
+
+  if (error) {
+    console.error("finanz_einnahmen_je_tag", error);
+    throw new Error("Der Einnahmenverlauf konnte nicht geladen werden");
+  }
+
+  const jeTag = new Map<string, number>();
+  for (const zeile of data ?? []) {
+    jeTag.set(zeile.datum, (jeTag.get(zeile.datum) ?? 0) + Number(zeile.betrag ?? 0));
+  }
+  return jeTag;
+}
+
+/**
+ * Die Tagessummen auf Balken verteilt. Ein Balken ohne Bewegung ist 0 und
+ * fehlt nicht — eine Luecke im Graphen waere eine andere Aussage als eine Null.
+ */
+export function summeImZeitraum(
+  jeTag: Map<string, number>,
+  von: string,
+  bis: string
+): number {
+  let summe = 0;
+  for (const [tag, betrag] of jeTag) {
+    if (tag >= von && tag <= bis) summe += betrag;
+  }
+  return summe;
+}

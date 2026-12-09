@@ -3346,6 +3346,13 @@ export type Database = {
           zuordnung: string
         }[]
       }
+      finanz_einnahmen_je_tag: {
+        Args: { p_bis: string; p_von: string }
+        Returns: {
+          betrag: number
+          datum: string
+        }[]
+      }
       showgruppen_betraege_nachtragen: {
         Args: Record<string, never>
         Returns: number

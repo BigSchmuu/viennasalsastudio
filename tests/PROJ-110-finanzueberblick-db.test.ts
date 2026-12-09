@@ -788,3 +788,71 @@ describe("Die Beschränkungen der neuen Tabellen", () => {
       .eq("id", kategorie!.id);
   });
 });
+
+/**
+ * Die Tagessummen (`finanz_einnahmen_je_tag`, Migration 20261209120000).
+ *
+ * Der Verlaufsgraph fragt sie, die Kachel fragt `finanz_einnahmen_je_art`.
+ * Geprüft wird deshalb nicht eine bestimmte Zahl, sondern dass **beide
+ * dasselbe sagen** — ein Graph, der der Zahl über ihm widerspricht, ist genau
+ * der Zustand, den PROJ-110 beendet. Diese Prüfung hängt an keiner
+ * Reihenfolge und an keinem Ausgangswert.
+ */
+describe("Die Tagessummen für den Verlauf", () => {
+  async function gezaehlteSumme(von: string, bis: string): Promise<number> {
+    const { data, error } = await alsAdmin.rpc("finanz_einnahmen_je_art", {
+      p_von: von,
+      p_bis: bis,
+    });
+    expect(error, error?.message).toBeNull();
+    const zeilen = (data ?? []) as { betrag: number | string; zaehlt: boolean }[];
+    return zeilen
+      .filter((z) => z.zaehlt)
+      .reduce((summe, z) => summe + Number(z.betrag), 0);
+  }
+
+  async function tagessumme(von: string, bis: string): Promise<number> {
+    const { data, error } = await alsAdmin.rpc("finanz_einnahmen_je_tag", {
+      p_von: von,
+      p_bis: bis,
+    });
+    expect(error, error?.message).toBeNull();
+    const zeilen = (data ?? []) as { datum: string; betrag: number | string }[];
+    return zeilen.reduce((summe, z) => summe + Number(z.betrag), 0);
+  }
+
+  it("weist eine Lehrkraft ab", async () => {
+    const { error } = await alsLehrer.rpc("finanz_einnahmen_je_tag", {
+      p_von: VON,
+      p_bis: BIS,
+    });
+    expect(error?.message).toMatch(/not authorized/);
+  });
+
+  it("ergibt in der Summe dieselbe Zahl wie die Ansicht nach Art", async () => {
+    expect(await tagessumme(VON, BIS)).toBeCloseTo(await gezaehlteSumme(VON, BIS), 2);
+  });
+
+  it("lässt die Hinweiszeilen draußen", async () => {
+    // Verrechnetes Guthaben steckt schon in der kleineren Lastschrift. Käme es
+    // im Graphen vor, wäre jeder Balken zu niedrig.
+    const karte = await arten();
+    const guthaben = karte.get("guthaben_verrechnet");
+    expect(guthaben?.zaehlt, "Das Guthaben zählt plötzlich mit").toBe(false);
+    expect(await tagessumme(VON, BIS)).toBeCloseTo(await gezaehlteSumme(VON, BIS), 2);
+  });
+
+  it("ordnet jeden Betrag demselben Tag zu wie die Ansicht nach Art", async () => {
+    // Ein einzelner Tag, an dem eine Barzahlung liegt (paid_on 2024-03-12).
+    const tag = "2024-03-12";
+    expect(await tagessumme(tag, tag)).toBeCloseTo(await gezaehlteSumme(tag, tag), 2);
+  });
+
+  it("teilt den Monat verlustfrei in zwei Hälften", async () => {
+    // Zwei Balken dürfen zusammen nicht mehr und nicht weniger ergeben als
+    // einer über den ganzen Zeitraum.
+    const erste = await tagessumme(VON, "2024-03-15");
+    const zweite = await tagessumme("2024-03-16", BIS);
+    expect(erste + zweite).toBeCloseTo(await tagessumme(VON, BIS), 2);
+  });
+});

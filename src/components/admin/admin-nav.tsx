@@ -26,6 +26,7 @@ import {
   Tags,
   HeartHandshake,
   Sparkles,
+  Wallet,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -81,6 +82,10 @@ const groups: NavGroup[] = [
       { href: "/admin/newsletter", label: "Newsletter", icon: Mail },
       { href: "/admin/benachrichtigungen", label: "Benachrichtigungen", icon: Bell },
       { href: "/admin/gutscheine", label: "Gutscheine", icon: TicketPercent },
+      // PROJ-110: An der Spitze des Geldblocks. Hier steht die Frage, auf die
+      // alles darunter eine Teilantwort gibt — und von hier führt der Weg zu
+      // den beiden Pflegeseiten (Kurskosten, Ausgaben).
+      { href: "/admin/finanzen", label: "Finanzen", icon: Wallet },
       // PROJ-107: Vor den Lastschriften, weil der Lauf am Zyklus hängt — und
       // nicht unter ihnen, weil am Zyklus auch Kündigungsfristen und
       // Preisankündigungen hängen.

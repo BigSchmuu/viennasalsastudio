@@ -5,6 +5,7 @@ import {
   type TaenzerZeile,
   type ZyklusSpalte,
 } from "@/components/admin/showgruppe/showgruppen-liste";
+import { ShowgruppenBeitrag } from "@/components/admin/finanzen/showgruppen-beitrag";
 
 /**
  * Die Beitragsliste der Showgruppe (PROJ-108).
@@ -106,5 +107,35 @@ export default async function ShowgruppePage() {
     bezahlteZyklen: bezahlt[t.id] ?? [],
   }));
 
-  return <ShowgruppenListe zeilen={zeilen} spalten={spalten} />;
+  // PROJ-110: Der Beitrag steht unter der Liste, nicht darüber. Die Liste ist
+  // die tägliche Arbeit; der Betrag wird einmal eingestellt und dann selten
+  // angefasst. Ein Lesefehler hier lässt die Liste unberührt — die Karte sagt
+  // dann selbst, dass sie nichts weiß.
+  const [einstellungRes, ohneBetragRes] = await Promise.all([
+    supabase.from("show_group_settings").select("fee").eq("only_row", true).maybeSingle(),
+    supabase
+      .from("show_group_payments")
+      .select("dancer_id", { count: "exact", head: true })
+      .is("amount", null),
+  ]);
+  if (einstellungRes.error) {
+    console.error("Showgruppe: Beitrag nicht lesbar", einstellungRes.error);
+  }
+  if (ohneBetragRes.error) {
+    console.error("Showgruppe: Haken ohne Betrag nicht zählbar", ohneBetragRes.error);
+  }
+
+  return (
+    <div className="space-y-8">
+      <ShowgruppenListe zeilen={zeilen} spalten={spalten} />
+      <ShowgruppenBeitrag
+        beitrag={
+          einstellungRes.error || einstellungRes.data?.fee == null
+            ? null
+            : Number(einstellungRes.data.fee)
+        }
+        hakenOhneBetrag={ohneBetragRes.error ? null : (ohneBetragRes.count ?? 0)}
+      />
+    </div>
+  );
 }

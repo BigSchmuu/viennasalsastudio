@@ -148,6 +148,10 @@
 | Zukünftige Zeiträume zeigen keinen Vergleich, sondern einen Hinweis | Die Kosten ließen sich vorausrechnen, die Einnahmen nicht — das Ergebnis sähe verheerend aus, obwohl nichts passiert ist | 2026-12-08 |
 | Rechte wie bei der Showgruppe: alle vier Operationen nur für Admins | Der Bereich zeigt Honorare. Lehrkräfte dürfen die neuen Tabellen nicht lesen, auch nicht über eine Abfrage an der Oberfläche vorbei | 2026-12-08 |
 | Keine neuen Pakete | Zeitraumfilter, Kacheln, Verlaufsgraph, Tabellen und Dialoge sind vorhanden (shadcn/ui und die Analytics-Bausteine aus PROJ-17) | 2026-12-08 |
+| Eine dritte Funktion `finanz_einnahmen_je_tag` fuer den Verlauf | Ein Aufruf je Balken waere bei Tagesbalken bis zu 59 Scans; ein eigener Rechenweg fuer den Graphen waere eine zweite Wahrheit. Tagessummen aus derselben inneren Funktion loesen beides | 2026-12-09 |
+| Rueckbuchungen und Stornos stehen in der Karte innerhalb der Lastschrift | Sonst nennt die Karte eine Lastschrift-Summe, die von der Dashboard-Kachel abweicht — zwei Zahlen mit demselben Namen | 2026-12-09 |
+| Die Ferien werden im Finanzbereich mit Fehlerwurf gelesen, nicht ueber `ladeFerien` | Die gemeinsame Lesestelle gibt bei einem Fehler eine leere Liste zurueck. Im Stundenplan ist das vorsichtig, hier gefaehrlich: Jeder Ferientermin wuerde Kosten erzeugen, die nie angefallen sind | 2026-12-09 |
+| Miete und Honorar sind nicht stilllegbar, nur umbenennbar | In sie fliessen die gerechneten Kurskosten; stillgelegt fehlte der groesste Teil der Ausgaben in der Aufschluesselung | 2026-12-09 |
 
 ---
 <!-- Sections below are added by subsequent skills -->
@@ -434,6 +438,121 @@ Beide sind eingespielt, und seither laufen alle 30 Datenbankprüfungen grün.
 
 Zu sehen ist davon noch nichts: Der Finanzüberblick selbst kommt mit
 `/frontend`.
+
+## Umsetzung: Frontend
+
+### Was gebaut wurde
+
+| Seite | Was darauf steht |
+|---|---|
+| `/admin/finanzen` | Zeitraumfilter, drei Kacheln (Einnahmen, Ausgaben, Ergebnis), Gegenueberstellung nach Art und nach Kategorie, Kursliste, Verlaufsgraph mit zwei Reihen |
+| `/admin/finanzen/ausgaben` | Liste aller Posten (Regeln zuerst), Dialog zum Eintragen und Bearbeiten, Kategorienverwaltung |
+| `/admin/finanzen/kurskosten` | Eine Zeile je Kurs, Kurse ohne Kosten oben, Dialog mit Satzverlauf je Kurs |
+| `/admin` | Die Kachel heisst jetzt „Einnahmen im Zeitraum“ und nennt darunter Lastschrift und Barzahlung; der Verlauf rechnet mit derselben Funktion |
+| `/admin/showgruppe` | Unter der Liste die Karte „Beitrag der Showgruppe“ samt Nachtragen |
+
+Menuepunkt **Finanzen** an der Spitze des Geldblocks in der Admin-Navigation.
+
+### Eine dritte Migration — und warum sie noetig war
+
+`20261209120000_proj110_einnahmen_je_tag.sql` legt
+`finanz_einnahmen_je_tag(p_von, p_bis)` an: Tagessummen ueber denselben
+`finanz_zahlungsstrom_intern`, auf den auch die beiden anderen Aggregationen
+aufsetzen.
+
+Der Grund ist der Verlaufsgraph. Er hat bis zu zwoelf Monatsbalken, bei einem
+selbst gewaehlten Zeitraum unter 60 Tagen bis zu 59 Tagesbalken. Ein Aufruf je
+Balken waere derselbe Scan 59 Mal. Die Alternative — der Graph rechnet anders
+als die Kachel — war keine: Genau diesen Zustand beendet das Feature. Jetzt
+liest die Seite einmal und bildet die Balken selbst; eine Unit-Pruefung haelt
+fest, dass zwei Balken zusammen genau so viel ergeben wie einer ueber beide.
+
+### Vier Entscheidungen beim Bauen
+
+**Rueckbuchungen stehen innerhalb der Lastschrift, nicht als eigener Block.**
+Der Entwurf sah „abzueglich“ als dritte Gruppe vor. Dann haette die Karte eine
+Lastschrift-Summe genannt, die von der auf der Dashboard-Kachel abweicht —
+zwei Zahlen mit demselben Namen. Jetzt ist die Zwischensumme genau die der
+Kachel, und die beiden Gruppen ergeben zusammen die Gesamtsumme.
+
+**Die Einzelposten bekommen eine eigene Zeile in der Kursliste.** Sie haengen
+an keinem Kurs, muessen aber in der Summenzeile vorkommen, sonst waere die
+untere Zeile der Tabelle nicht das Ergebnis, das die Kachel oben nennt. In den
+Spalten Miete und Honorar stehen sie nicht — die sind aus Terminen gerechnet —,
+und eine Fussnote sagt das ausdruecklich, statt die Differenz unerklaert zu
+lassen.
+
+**Die Ferien werden hier streng gelesen, nicht ueber `ladeFerien`.** Die
+gemeinsame Lesestelle gibt bei einem Fehler eine leere Liste zurueck; im
+Stundenplan ist das die vorsichtige Richtung (ein Termin zu viel angezeigt).
+Hier waere es die gefaehrliche: Jeder Ferientermin wuerde Miete und Honorar
+kosten, die nie angefallen sind. Deshalb eine eigene Abfrage, die wirft.
+
+**Miete und Honorar lassen sich umbenennen, aber nicht stilllegen.** In sie
+fliessen die gerechneten Kurskosten; ohne sie fehlte in der Aufschluesselung der
+groesste Teil der Ausgaben. Erkannt werden sie an ihrer Rolle, nicht am Namen —
+ein Umbenennen in „Saalmiete“ aendert nichts.
+
+### Was die Seite nicht behauptet
+
+- **Zukunft:** Liegt der Zeitraum ganz in der Zukunft, steht kein Vergleich da,
+  sondern der Grund. Kosten liessen sich vorausrechnen, Einnahmen nicht.
+- **Leer:** Kein Zahlungseingang, keine Ausgabe, kein Termin — dann steht dort
+  kein Ergebnis von 0 €, sondern dass nichts verbucht ist.
+- **Fehler:** Scheitert eine der sechs Abfragen, zeigt die Seite keine einzige
+  Zahl. Auf dem Dashboard bleibt stattdessen ein Strich in der Kachel und der
+  Graph weicht einem Hinweis — ein leerer Graph haette „noch keine Daten“
+  behauptet.
+- **Termine ohne Satz:** Sie werden gezaehlt und benannt, nicht mit 0 € bewertet
+  — an der Kurszeile und als Hinweis in der Ausgabenkarte.
+
+### Dateien
+
+| Datei | Was |
+|---|---|
+| `supabase/migrations/20261209120000_proj110_einnahmen_je_tag.sql` | neu, 49 Zeilen |
+| `src/app/admin/finanzen/page.tsx` | neu — der Ueberblick |
+| `src/app/admin/finanzen/ausgaben/page.tsx` | neu — Posten und Kategorien |
+| `src/app/admin/finanzen/kurskosten/page.tsx` | neu — Saetze je Kurs |
+| `src/components/admin/finanzen/gegenueberstellung.tsx` | neu — die beiden Karten |
+| `src/components/admin/finanzen/kursliste.tsx` | neu — welcher Kurs sich traegt |
+| `src/components/admin/finanzen/ausgaben-manager.tsx` | neu — Liste und Dialog |
+| `src/components/admin/finanzen/kategorien-verwaltung.tsx` | neu — anlegen, umbenennen, stilllegen |
+| `src/components/admin/finanzen/kurskosten-manager.tsx` | neu — Satz je Kurs mit Verlauf |
+| `src/components/admin/finanzen/showgruppen-beitrag.tsx` | neu — Beitrag und Nachtragen |
+| `src/lib/finanzen/laden.ts` | neu — die Lesestellen, alle mit Fehlerwurf |
+| `src/lib/finanzen/einnahmen.ts` | `ladeEinnahmenJeTag`, `summeImZeitraum` |
+| `src/lib/finanzen/kurskosten.ts` | `satzAm` generisch, damit die Oberflaeche ihre Satz-Kennung behaelt |
+| `src/app/admin/page.tsx` | Kachel und Verlauf auf die neue Rechnung; die `invoices`-Abfrage entfaellt |
+| `src/app/admin/showgruppe/page.tsx` | die Beitragskarte unter der Liste |
+| `src/components/admin/admin-nav.tsx` | Menuepunkt „Finanzen“ |
+| `src/lib/supabase/types.ts` | `finanz_einnahmen_je_tag` (von Hand) |
+
+### Pruefungen
+
+- **44 Unit-Pruefungen** in `src/lib/finanzen/` gruen (13 neue): Tagessummen,
+  verlustfreie Teilung eines Zeitraums, der Satz je Termin aus einem geladenen
+  Fenster, Termine ohne Satz
+- **1362 Unit-Pruefungen** im ganzen Projekt gruen, darunter
+  `tests/markup-verschachtelung.test.ts` — die Pruefung, die PROJ-109 zu spaet
+  erwischt hat. Ein `span` um ein `Badge` in der Kategorienverwaltung war beim
+  Schreiben entstanden und ist behoben; die Textsuche findet ihn bei
+  verschachtelten `span` nicht, also war Hinsehen noetig
+- `npm run build` und `npm run lint` ohne Befund; die drei neuen Adressen
+  stehen im Build
+- **Fuenf neue Datenbankpruefungen** in
+  `tests/PROJ-110-finanzueberblick-db.test.ts` warten auf die dritte Migration:
+  Rechte, Gleichheit mit der Ansicht nach Art, Hinweiszeilen draussen,
+  Tageszuordnung, verlustfreie Teilung
+
+### Was der Betreiber einspielen muss
+
+`supabase/migrations/20261209120000_proj110_einnahmen_je_tag.sql` in **Test und
+Produktion**. Sie legt nur eine Funktion an und aendert keine Tabelle.
+
+**Bis sie eingespielt ist, zeigt der Finanzueberblick den Fehlertext und die
+Dashboard-Kachel einen Strich** — beides mit Absicht: Eine Seite, die ihre
+Zahlen nicht vollstaendig lesen kann, nennt hier keine.
 
 ## QA Test Results
 _To be added by /qa_

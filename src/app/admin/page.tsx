@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { resolvePeriod, trailing12MonthsPeriod, trendGranularity, buildBuckets } from "@/lib/analytics/period";
 import { zaehleJeZeitraum } from "@/lib/analytics/verlauf";
+import { ladeEinnahmen, ladeEinnahmenJeTag, summeImZeitraum } from "@/lib/finanzen/einnahmen";
 import { daysUntilNextBirthday, formatNextBirthdayMonthDay } from "@/lib/birthdays";
 import { PeriodFilter } from "@/components/admin/analytics/period-filter";
 import { MetricTile } from "@/components/admin/analytics/metric-tile";
@@ -35,14 +36,8 @@ export default async function AdminDashboardPage({
 
   const supabase = await createClient();
 
-  const [invoicesRes, subscriptionsRes, occupancyRes, coursesRes, activeSubsRes, birthdatesRes, anmeldungenRes] =
+  const [subscriptionsRes, occupancyRes, coursesRes, activeSubsRes, birthdatesRes, anmeldungenRes] =
     await Promise.all([
-    supabase
-      .from("invoices")
-      .select("gross_amount, invoice_date, cancels_invoice_id")
-      .is("bounced_at", null)
-      .gte("invoice_date", trendWindow.from)
-      .lte("invoice_date", trendWindow.to),
     supabase
       .from("subscriptions")
       .select("cancelled_at, status")
@@ -150,31 +145,26 @@ export default async function AdminDashboardPage({
 
   const cancellations = subscriptionsRes.data ?? [];
 
-  // PROJ-46: Stornos und Gutschriften stehen als eigene Zeilen mit negativem
-  // Betrag und mindern den Umsatz dadurch von selbst — richtig so. Nur bei
-  // einer zurückgebuchten Rechnung nicht: die war nie im Umsatz enthalten, und
-  // ihr Storno würde ihn ein zweites Mal senken. Dieselbe Regel wie im
-  // Buchhaltungs-Export.
-  const roheRechnungen = invoicesRes.data ?? [];
-  const aufhebungsBezuege = [
-    ...new Set(roheRechnungen.map((i) => i.cancels_invoice_id).filter(Boolean)),
-  ] as string[];
-  const zurueckgebuchteBezuege = new Set<string>();
-  if (aufhebungsBezuege.length > 0) {
-    const { data: bezuege } = await supabase
-      .from("invoices")
-      .select("id")
-      .in("id", aufhebungsBezuege)
-      .not("bounced_at", "is", null);
-    for (const b of bezuege ?? []) zurueckgebuchteBezuege.add(b.id);
+  // PROJ-110: Die Einnahmen kommen aus derselben Funktion wie der
+  // Finanzüberblick — Lastschriften, Tickets, Barzahlungen und die
+  // Showgruppe, gezählt am Zahlungseingang. Vorher rechnete die Kachel nur
+  // mit `invoices` und zeigte damit weniger, als eingenommen wurde; die
+  // Sonderbehandlung für zurückgebuchte Stornos steckt jetzt in der
+  // Datenbankfunktion und nicht mehr an zwei Stellen.
+  //
+  // Scheitert die Abfrage, bleibt das Dashboard benutzbar, aber die Kachel
+  // nennt keine Zahl: Eine zu niedrige Summe, die nicht sagt, dass sie
+  // unvollständig ist, wäre schlimmer als ein Strich.
+  let einnahmen: Awaited<ReturnType<typeof ladeEinnahmen>> | null = null;
+  let einnahmenJeTag: Map<string, number> | null = null;
+  try {
+    [einnahmen, einnahmenJeTag] = await Promise.all([
+      ladeEinnahmen(supabase, period.from, period.to),
+      ladeEinnahmenJeTag(supabase, trendWindow.from, trendWindow.to),
+    ]);
+  } catch (fehler) {
+    console.error("Dashboard: Einnahmen", fehler);
   }
-  const invoices = roheRechnungen.filter(
-    (i) => !i.cancels_invoice_id || !zurueckgebuchteBezuege.has(i.cancels_invoice_id)
-  );
-
-  const revenueTotal = invoices
-    .filter((i) => i.invoice_date >= period.from && i.invoice_date <= period.to)
-    .reduce((sum, i) => sum + i.gross_amount, 0);
 
   const cancelledCount = cancellations.filter(
     (s) => s.cancelled_at! >= period.from && s.cancelled_at! <= period.to
@@ -183,9 +173,7 @@ export default async function AdminDashboardPage({
   const revenueBuckets: TrendPoint[] = buckets.map((bucket) => ({
     key: bucket.key,
     label: bucket.label,
-    value: invoices
-      .filter((i) => i.invoice_date >= bucket.from && i.invoice_date <= bucket.to)
-      .reduce((sum, i) => sum + i.gross_amount, 0),
+    value: einnahmenJeTag ? summeImZeitraum(einnahmenJeTag, bucket.from, bucket.to) : 0,
   }));
 
   // PROJ-76: Anmeldungen und Kündigungen in einem Graphen — die erste Reihe ist
@@ -306,7 +294,18 @@ export default async function AdminDashboardPage({
       <PeriodFilter from={period.from} to={period.to} isCustom={isCustom} />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <MetricTile label="Umsatz im Zeitraum" value={EUR.format(revenueTotal)} />
+        {/* PROJ-110: Die vollständige Einnahme, darunter die zwei Wege, auf
+            denen das Geld kommt. Die Showgruppe steckt in der Barzahlung —
+            ihre Beiträge werden von Hand vereinnahmt wie die Barzahlungen. */}
+        <MetricTile
+          label="Einnahmen im Zeitraum"
+          value={einnahmen ? EUR.format(einnahmen.summe) : "—"}
+          secondaryLabel={
+            einnahmen
+              ? `Lastschrift ${EUR.format(einnahmen.gruppen.lastschrift)} · Barzahlung ${EUR.format(einnahmen.gruppen.barzahlung)}`
+              : "Konnte nicht geladen werden — bitte Seite neu laden"
+          }
+        />
         <MetricTile
           label="Auslastung (aktuell)"
           value={`${totalOccupancyPercent}%`}
@@ -321,13 +320,21 @@ export default async function AdminDashboardPage({
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
-        <TrendChart
-          title="Umsatz-Verlauf"
-          data={revenueBuckets}
-          color="hsl(4 100% 59%)"
-          valueLabel="Umsatz"
-          valueFormat="currency"
-        />
+        {einnahmenJeTag ? (
+          <TrendChart
+            title="Einnahmen-Verlauf"
+            data={revenueBuckets}
+            color="hsl(4 100% 59%)"
+            valueLabel="Einnahmen"
+            valueFormat="currency"
+          />
+        ) : (
+          /* Kein leerer Graph: „Noch keine Daten" wäre hier eine Lüge. */
+          <div className="rounded-card border border-destructive/40 bg-destructive/5 px-4 py-6 text-sm">
+            <p className="font-medium">Der Einnahmen-Verlauf konnte nicht geladen werden.</p>
+            <p className="mt-1 text-muted-foreground">Bitte lade die Seite neu.</p>
+          </div>
+        )}
         <TrendChart
           title="Anmeldungen & Kündigungen"
           data={verlaufBuckets}
