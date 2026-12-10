@@ -43,6 +43,8 @@ const VON_HAND = 70;
 let service: SupabaseClient;
 let alsAdmin: SupabaseClient;
 let alsFrischerKunde: SupabaseClient;
+/** Der Kunde, dem die Abos dieser Pruefung gehoeren — fuer die Rechte. */
+let alsEigentuemer: SupabaseClient;
 
 let kundeId = "";
 let frischerId = "";
@@ -163,6 +165,7 @@ beforeAll(async () => {
 
   alsAdmin = await angemeldetAls(URL, ANON, ADMIN, PASSWORT);
   alsFrischerKunde = await angemeldetAls(URL, ANON, FRISCHER, PASSWORT);
+  alsEigentuemer = await angemeldetAls(URL, ANON, KUNDE, PASSWORT);
 
   await legeAboAn("E2E111 Merker", RABATTIERT, { intro: RABATTIERT, regulaer: REGULAER });
   await legeAboAn("E2E111 Preis von Hand", VON_HAND, { intro: RABATTIERT, regulaer: REGULAER });
@@ -378,6 +381,87 @@ describe("PROJ-111: Der Rabatt endet mit der ersten Abbuchung", () => {
     const { error } = await alsAdmin.rpc("release_collection_run", { p_run_id: lauf!.id });
     expect(error?.message ?? "", "Eine zweite Freigabe wäre ein zweiter Rechnungssatz").toContain(
       "already released"
+    );
+  });
+});
+
+describe("PROJ-111: Wer den Merker und die Art ändern darf", () => {
+  // Eine Sperre durch RLS liefert **leer statt Fehler**. Geprüft wird deshalb
+  // nie nur „es gab keinen Fehler“, sondern immer der Inhalt danach — sonst
+  // meldete ein Test grün, der ein Verbot messen wollte.
+
+  it("lässt einen Kunden die Gutscheintabelle nicht lesen", async () => {
+    const { data, error } = await alsEigentuemer.from("coupons").select("code, discount_scope");
+    expect(error?.message ?? null, "Kein Fehler erwartet, sondern Leere").toBeNull();
+    expect(data ?? [], "Die Art eines Codes ist Betreibersache").toEqual([]);
+  });
+
+  it("lässt einen Kunden die Art eines Gutscheins nicht umstellen", async () => {
+    const vorher = await service
+      .from("coupons")
+      .select("discount_scope")
+      .eq("id", gutscheine[1])
+      .single();
+    expect(vorher.data?.discount_scope, "Aufbau falsch: erwartet first_charge").toBe("first_charge");
+
+    await alsEigentuemer
+      .from("coupons")
+      .update({ discount_scope: "permanent" })
+      .eq("id", gutscheine[1]);
+
+    const nachher = await service
+      .from("coupons")
+      .select("discount_scope")
+      .eq("id", gutscheine[1])
+      .single();
+    expect(nachher.data?.discount_scope, "Ein Kunde hat seine Rabattart umgeschrieben").toBe(
+      "first_charge"
+    );
+  });
+
+  it("zeigt dem Kunden den Merker an seinem eigenen Abo", async () => {
+    // Gewollt: Im Profil steht, was nach der ersten Abbuchung gilt. Diese
+    // Prüfung belegt zugleich, dass die nächste am **Schreibrecht** scheitert
+    // und nicht schon am Leserecht.
+    const { data, error } = await alsEigentuemer
+      .from("subscriptions")
+      .select("id, intro_price, intro_regular_price")
+      .eq("id", abos["E2E111 Ohne Lauf"])
+      .maybeSingle();
+    expect(error?.message ?? null).toBeNull();
+    expect(Number(data?.intro_price), "Sein eigener Rabatt darf ihm nicht verborgen sein").toBe(
+      RABATTIERT
+    );
+  });
+
+  it("lässt einen Kunden den Merker an seinem eigenen Abo nicht setzen", async () => {
+    // Der gefährliche Versuch: einen Merker so legen, dass die nächste Freigabe
+    // den Preis senkt. Die CHECK-Bedingung verbietet schon die Richtung, aber
+    // scheitern soll es eine Stufe früher — am Schreibrecht.
+    await alsEigentuemer
+      .from("subscriptions")
+      .update({ intro_price: 10, intro_regular_price: 10 })
+      .eq("id", abos["E2E111 Ohne Lauf"]);
+
+    const nachher = await abo("E2E111 Ohne Lauf");
+    expect(nachher.intro, "Ein Kunde hat seinen eigenen Rabattmerker gesetzt").toBe(RABATTIERT);
+    expect(nachher.regulaer).toBe(REGULAER);
+    expect(nachher.preis).toBe(RABATTIERT);
+  });
+
+  it("lässt einen Kunden einen Lauf nicht freigeben", async () => {
+    // Der kürzeste Weg zum eigenen Vorteil wäre, die Umstellung selbst
+    // auszulösen — oder einen fremden Lauf abzurechnen.
+    const { data: lauf } = await service
+      .from("sepa_collection_runs")
+      .select("id")
+      .eq("due_date", FAELLIG_FREIGEGEBEN)
+      .maybeSingle();
+    if (!lauf) throw new Error("Aufbau falsch: freigegebener Lauf nicht gefunden");
+
+    const { error } = await alsEigentuemer.rpc("release_collection_run", { p_run_id: lauf.id });
+    expect(error?.message ?? "", "Ein Kunde darf keinen Lastschriftlauf freigeben").toContain(
+      "not authorized"
     );
   });
 });

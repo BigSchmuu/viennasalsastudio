@@ -1,8 +1,8 @@
 # PROJ-111: Gutschein — Dauerrabatt oder nur die erste Abbuchung
 
-## Status: In Progress
+## Status: In Review
 **Created:** 2026-12-09
-**Last Updated:** 2026-12-09
+**Last Updated:** 2026-12-10
 
 ## Dependencies
 - Requires: PROJ-15 (Gutscheine & Rabattcodes) — die Tabelle `coupons`, die Prüfung
@@ -66,60 +66,63 @@ Werbemittel, und was er verspricht, muss vorher feststehen.
 
 **Anlegen und Verwalten**
 
-- [ ] Angenommen ich lege einen Gutschein an, wenn ich das Formular öffne, dann gibt es
+- [x] Angenommen ich lege einen Gutschein an, wenn ich das Formular öffne, dann gibt es
       eine Auswahl zwischen „dauerhaft“ und „nur erste Abbuchung“, und „dauerhaft“ ist
       vorbelegt
-- [ ] Angenommen ich lege einen Gutschein mit „nur erste Abbuchung“ an, wenn ich
+- [x] Angenommen ich lege einen Gutschein mit „nur erste Abbuchung“ an, wenn ich
       speichere, dann steht die Art an diesem Code und ist in der Liste zu sehen
-- [ ] Angenommen ein Gutschein wurde schon eingelöst, wenn ich seine Art ändere, dann
+- [x] Angenommen ein Gutschein wurde schon eingelöst, wenn ich seine Art ändere, dann
       gilt die neue Art nur für künftige Einlösungen — bestehende Abos und ihre
       Vormerkungen bleiben unverändert
-- [ ] Angenommen ein Gutschein wurde vor diesem Feature angelegt, wenn ich die Liste
+- [x] Angenommen ein Gutschein wurde vor diesem Feature angelegt, wenn ich die Liste
       öffne, dann steht er als „dauerhaft“ da — so hat er immer gewirkt
 
 **Buchen (Kundensicht)**
 
-- [ ] Angenommen ich gebe einen gültigen dauerhaften Gutschein ein, wenn die Prüfung
+- [x] Angenommen ich gebe einen gültigen dauerhaften Gutschein ein, wenn die Prüfung
       antwortet, dann sagt der Hinweis, dass der Code den Beitrag dauerhaft senkt
-- [ ] Angenommen ich gebe einen gültigen Gutschein „nur erste Abbuchung“ ein, wenn die
+- [x] Angenommen ich gebe einen gültigen Gutschein „nur erste Abbuchung“ ein, wenn die
       Prüfung antwortet, dann nennt der Hinweis den rabattierten Betrag **und** den
       regulären Beitrag ab der zweiten Abbuchung
-- [ ] Angenommen ich gebe einen Code ein, der für mich nicht gilt, wenn die Prüfung
+- [x] Angenommen ich gebe einen Code ein, der für mich nicht gilt, wenn die Prüfung
       antwortet, dann ändert sich an der Ablehnung nichts gegenüber PROJ-15
 
 **Bestätigen (Verwaltung)**
 
-- [ ] Angenommen eine Anfrage trägt einen dauerhaften Gutschein, wenn ich den
+- [x] Angenommen eine Anfrage trägt einen dauerhaften Gutschein, wenn ich den
       Bestätigen-Dialog öffne, dann ist der Preis rabattiert vorgeschlagen und der
       Hinweis sagt „dauerhaft“ — wie heute
-- [ ] Angenommen eine Anfrage trägt einen Gutschein „nur erste Abbuchung“, wenn ich den
+- [x] Angenommen eine Anfrage trägt einen Gutschein „nur erste Abbuchung“, wenn ich den
       Dialog öffne, dann ist der Preis rabattiert vorgeschlagen und der Hinweis nennt
-      den regulären Preis samt dem Datum, ab dem er gilt
-- [ ] Angenommen ich bestätige eine solche Anfrage, wenn das Abo entsteht, dann ist der
+      den regulären Preis ~~samt dem Datum, ab dem er gilt~~ **und sagt, dass es kein
+      Datum gibt — umgestellt wird, sobald die erste Abbuchung abgerechnet ist**
+      (Text nachgezogen am 2026-12-10: Der Entwurf vom 2026-12-09 hat das Datum
+      abgeschafft, diese Zeile war stehen geblieben)
+- [ ] Angenommen ich bestätige eine solche Anfrage, wenn das Abo entsteht, dann ist der  ← **in einem Fall verletzt, siehe BUG-1**
       rabattierte Betrag sein Preis, und der reguläre Preis ist am Abo als der vermerkt,
       der nach der ersten Abbuchung gilt — ohne Datum
-- [ ] Angenommen ich öffne die Kundenakte zu einem solchen Abo, wenn ich es ansehe, dann
+- [x] Angenommen ich öffne die Kundenakte zu einem solchen Abo, wenn ich es ansehe, dann
       steht dort, dass erst die erste Abbuchung rabattiert ist und welcher Preis danach
       gilt
-- [ ] Angenommen ich bestätige mehrere Anfragen stapelweise (PROJ-48), wenn darunter
+- [x] Angenommen ich bestätige mehrere Anfragen stapelweise (PROJ-48), wenn darunter
       eine mit „nur erste Abbuchung“ ist, dann entsteht ihre Vormerkung genauso wie beim
       einzelnen Bestätigen
 
 **Umstellen**
 
-- [ ] Angenommen ein Abo mit Rabattmerker steht in einem Lastschriftlauf, wenn ich den
+- [x] Angenommen ein Abo mit Rabattmerker steht in einem Lastschriftlauf, wenn ich den
       Bankupload bestätige, dann ist die Rechnung über den **rabattierten** Betrag — und
       von diesem Moment an läuft das Abo zum regulären Preis, der Merker ist abgeräumt
-- [ ] Angenommen ein Lauf ist angelegt, aber noch nicht bestätigt, wenn ich ihn verwerfe
+- [x] Angenommen ein Lauf ist angelegt, aber noch nicht bestätigt, wenn ich ihn verwerfe
       oder die Position entferne, dann bleibt der Rabatt erhalten — abgebucht ist erst,
       was eine Rechnung hat
-- [ ] Angenommen die Verwaltung hat den Preis des Abos zwischenzeitlich von Hand
+- [x] Angenommen die Verwaltung hat den Preis des Abos zwischenzeitlich von Hand
       geändert, wenn die erste Abbuchung durchgeht, dann wird der Merker **nicht**
       angewendet, sondern nur abgeräumt — ein Preis von Hand sticht den Merker
       (dieselbe Regel wie in PROJ-102)
-- [ ] Angenommen das Abo ist gekündigt oder pausiert, wenn ein Lauf angelegt wird, dann
+- [x] Angenommen das Abo ist gekündigt oder pausiert, wenn ein Lauf angelegt wird, dann
       steht es nicht darin, und der Merker bleibt unangetastet
-- [ ] Angenommen der Kunde sieht sein Profil, wenn seine erste Abbuchung noch
+- [x] Angenommen der Kunde sieht sein Profil, wenn seine erste Abbuchung noch
       rabattiert ist, dann steht dort der rabattierte Betrag **und** der Preis, der danach
       gilt — ohne Datum, weil es keines gibt
 
@@ -192,6 +195,7 @@ Werbemittel, und was er verspricht, muss vorher feststehen.
 | Keine eigene Benachrichtigung zum Ende des Rabatts | Der reguläre Preis war von Anfang an vereinbart, wird beim Buchen genannt und steht als Vormerkung im Profil. Eine eigene Art hätte eine Migration und zweisprachige Texte gekostet, ohne dem Kunden etwas Neues zu sagen | 2026-12-09 |
 | ~~Ohne eingetragenen Folgezyklus wird das Bestätigen verweigert~~ — **entfallen**, ersetzt durch die Zeile darunter | Die Verweigerung schützte davor, ohne Vormerkung zu bestätigen. Hängt der Rabatt am Ereignis statt am Datum, gibt es nichts mehr zu verweigern | 2026-12-09 |
 | Der Rabatt endet **nach der ersten Abbuchung**, nicht an einem Datum | Beim Entwurf kam heraus, dass die Vormerkung zum nächsten Zyklusbeginn den Rabatt in einem häufigen Fall verschluckt: Wer kurz vor Zyklusende einsteigt und für diesen Zyklus keinen Lauf mehr bekommt, wird erstmals im nächsten Zyklus abgebucht — da ist die Vormerkung schon fällig. Am Ereignis hält das Versprechen immer | 2026-12-09 |
+| Die Abnahmebedingung zum Bestaetigen-Dialog nennt kein Datum mehr | Der Text verlangte noch „den regulaeren Preis samt dem Datum, ab dem er gilt“ — ein Rest aus dem ersten Entwurf. Seit dem 2026-12-09 endet der Rabatt an einem Ereignis; die Oberflaeche sagt das ausdruecklich. In der QA am 2026-12-10 nachgezogen, ohne Aenderung am Verhalten | 2026-12-10 |
 | Bestandsgutscheine sind „dauerhaft“, und das ist auch die Vorbelegung | So haben sie immer gewirkt; alles andere wäre eine rückwirkende Änderung an Zusagen, die draußen sind | 2026-12-09 |
 | Eine Änderung der Art wirkt nur nach vorn | Dieselbe Linie wie bei den Kurskosten in PROJ-110: Eine Änderung legt die Zukunft fest und lässt die Vergangenheit stehen | 2026-12-09 |
 | Genau zwei Werte, keine Stufen wie „die ersten drei Zyklen“ | Zwei Werte sind vorhersagbar und ohne neue Tabelle zu haben. Stufen wären eine eigene Spezifikation — wenn sich zeigt, dass sie gebraucht werden | 2026-12-09 |
@@ -396,43 +400,207 @@ den Playwright-Lauf. Das ist der erste Punkt der QA.
 
 ## QA Test Results
 
-**Zwischenstand vom 2026-12-10 — die QA ist begonnen, aber nicht fertig.**
+**Geprueft am:** 2026-12-10
+**Stand:** 17 Abnahmebedingungen — **16 erfuellt, 1 im Hauptweg erfuellt und in
+einem erreichbaren Fall verletzt** (Bedingung 10, siehe BUG-1). Eine weitere
+Bedingung ist mit einer Korrektur an ihrem eigenen Text erfuellt (Bedingung 9).
+**1 Fehler offen, Schwere Hoch.**
 
-Fertig und grün:
+### Wie geprueft wurde
 
-- **Datenbanktest** `tests/PROJ-111-gutschein-erste-abbuchung-db.test.ts`, **15/15**.
-  Damit ist der Geldweg bewiesen, der vorher nur behauptet war: Die Rechnung lautet auf
-  den rabattierten Betrag, das Abo läuft danach zum regulären Preis, der Merker ist
-  abgeräumt. Ein Preis von Hand sticht den Merker und wird nicht überschrieben. Ein
-  offener oder verworfener Lauf verbraucht den Rabatt nicht. Ein Abo außerhalb des Laufs
-  bleibt unangetastet. Dazu: beide CHECK-Bedingungen greifen, `check_coupon_code` liefert
-  die Art, und ohne Anmeldung antwortet sie gar nicht.
-- **E2E** `tests/PROJ-111-gutschein-art.spec.ts`, **13/13 auf Chromium**. Formular mit
-  Vorbelegung, Anlegen, Bestandscode als Dauerrabatt, Umstellen in der Liste; der
-  Kundenhinweis in beiden Arten und bei einem ungültigen Code; der Bestätigen-Dialog mit
-  beiden Beträgen und ohne Datum; der reguläre Preis nimmt den Merker sofort weg;
-  Kundenakte, Kundenprofil, Stapel — und dass eine nachträgliche Änderung der Art das
-  bestehende Abo in Ruhe lässt.
-- `npx tsc --noEmit`, `npm run lint`, `npx vitest run src` (1405/1405), `npm run build`.
+| Ebene | Datei | Umfang |
+|---|---|---|
+| Einheiten | `src/lib/gutscheine/rabattart.test.ts` | 14 Pruefungen auf `introMerker` und die Arten |
+| Einheiten | `src/lib/bookings/stapel.test.ts` | 6 neue Pruefungen auf den Merker im Stapelvorschlag |
+| Datenbank | `tests/PROJ-111-gutschein-erste-abbuchung-db.test.ts` | 20 Pruefungen: das Umstellen, die CHECKs, die Gutscheinpruefung, die Rechte |
+| Oberflaeche | `tests/PROJ-111-gutschein-art.spec.ts` | 13 Pruefungen, **Chromium und Mobile Safari je 13/13** |
 
-Noch offen:
+Das **Umstellen** steht absichtlich im Datenbanktest und nicht im Browser: Es
+entscheidet sich in `release_collection_run`, und dorthin kommt ein Browser nicht.
+Ein Oberflaechentest haette hier nur gemessen, dass ein Knopf klickbar ist.
 
-- **Mobile Safari** für die E2E-Suite (nur Chromium ist gelaufen).
-- Regressionsprüfung der angrenzenden Suiten, vor allem PROJ-15 (Gutscheine) und PROJ-48
-  (Stapel) — die Texte `couponValidPercent`/`couponValidFixed` haben einen Zusatz
-  bekommen, der bestehende Prüfungen als Präfix noch trifft, aber angesehen werden muss.
-- Sicherheitsdurchsicht (Red Team) und die Prüfung auf Konsolenfehler.
-- Ein Befund zum Festhalten, bevor er verloren geht: Eine **Listen-Einfügung** in
-  `coupons`, bei der nicht jede Zeile `discount_scope` nennt, scheitert — PostgREST
-  schreibt für die fehlende Spalte ausdrücklich NULL statt des Vorgabewerts. Die
-  Anwendung ist nicht betroffen (sie legt einzeln an und setzt die Art immer), aber ein
-  Skript oder ein Seed mit gemischten Zeilen läuft hier auf. Gefunden beim Aufbau der
-  E2E-Fixtures.
-- Der Text einer Abnahmebedingung weicht vom beschlossenen Entwurf ab: Sie verlangt im
-  Bestätigen-Dialog „den regulären Preis samt dem Datum, ab dem er gilt“. Ein Datum gibt
-  es nach der Entscheidung vom 2026-12-09 nicht mehr, und die Oberfläche sagt das
-  ausdrücklich. Die Zeile sollte beim Abschluss der QA nachgezogen werden.
+Dazu: `npx tsc --noEmit` sauber, `npm run lint` sauber, `npx vitest run src`
+1405/1405, `npm run build` erfolgreich.
 
+### Abnahmebedingungen
+
+**Anlegen und Verwalten**
+
+| # | Bedingung | Ergebnis | Belegt durch |
+|---|---|---|---|
+| 1 | Auswahl im Formular, „dauerhaft“ vorbelegt | erfuellt | E2E „Das Formular bietet beide Arten an“ |
+| 2 | Anlegen mit „nur erste Abbuchung“ steht am Code und in der Liste | erfuellt | E2E „Ein neuer Code mit nur erste Abbuchung“ (auch nach dem Neuladen) |
+| 3 | Aenderung der Art wirkt nur fuer kuenftige Einloesungen | erfuellt | E2E „Die Art nachtraeglich zu aendern laesst das Abo in Ruhe“ |
+| 4 | Bestandscode steht als „dauerhaft“ da | erfuellt | E2E „Ein Code von vor diesem Feature“; DB „ohne Angabe gilt permanent“ |
+
+**Buchen (Kundensicht)**
+
+| # | Bedingung | Ergebnis | Belegt durch |
+|---|---|---|---|
+| 5 | Dauerhafter Code: der Hinweis sagt „dauerhaft“ | erfuellt | E2E „Ein dauerhafter Code sagt, dass er dauerhaft wirkt“ |
+| 6 | „Nur erste Abbuchung“: der Hinweis nennt beide Betraege | erfuellt | E2E „nennt beide Betraege“ (48,00 € und 65,00 €) |
+| 7 | Ablehnung unveraendert gegenueber PROJ-15 | erfuellt | E2E „Ein ungueltiger Code wird abgelehnt wie bisher“; Regression PROJ-15 21/21 |
+
+**Bestaetigen (Verwaltung)**
+
+| # | Bedingung | Ergebnis | Belegt durch |
+|---|---|---|---|
+| 8 | Dauerhaft: Preis rabattiert vorgeschlagen, Hinweis „dauerhaft“ | erfuellt | E2E „Ein dauerhafter Gutschein sagt Dauerrabatt“ (52 €, kein Merker) |
+| 9 | „Nur erste Abbuchung“: regulaerer Preis ~~samt dem Datum, ab dem er gilt~~ | erfuellt **mit Korrektur am AC** | siehe „Korrektur an einer Abnahmebedingung“ |
+| 10 | Beim Bestaetigen entsteht der Merker, ohne Datum | **im Hauptweg erfuellt, in einem Fall verletzt** | E2E gruen (`intro=48 regulaer=65`); bei zwei Anfragen mit demselben Code entsteht **kein** Merker — BUG-1 |
+| 11 | Kundenakte nennt den Rabatt und den Preis danach | erfuellt | E2E „Nach dem Bestaetigen steht der Merker in der Kundenakte“ |
+| 12 | Stapel erzeugt den Merker genauso | erfuellt | E2E „Der Stapel legt denselben Merker an wie der Einzelweg“ |
+
+**Umstellen**
+
+| # | Bedingung | Ergebnis | Belegt durch |
+|---|---|---|---|
+| 13 | Bankupload bestaetigt: Rechnung rabattiert, Abo regulaer, Merker weg | erfuellt | DB „stellt bei der Freigabe um“; DB „Rechnung ueber den rabattierten Betrag“ (48 €) |
+| 14 | Lauf nicht bestaetigt oder verworfen: Rabatt bleibt | erfuellt | DB „haelt den Merker, solange der Lauf nicht freigegeben ist“ und „auch wenn der offene Lauf verworfen wird“ |
+| 15 | Preis von Hand sticht den Merker, der wird nur abgeraeumt | erfuellt | DB „laesst einen Preis von Hand stehen“ (70 € bleibt 70 €, Merker weg) |
+| 16 | Gekuendigt oder pausiert: nicht im Lauf, Merker unangetastet | erfuellt | DB „laesst ein Abo ausserhalb des Laufs unangetastet“ |
+| 17 | Kundenprofil: beide Betraege, kein Datum | erfuellt | E2E „Der Kunde sieht denselben Satz, ohne Datum“ (Pruefung auf ein Datumsmuster schlaegt bewusst an, wenn eines auftaucht) |
+
+### Korrektur an einer Abnahmebedingung
+
+Bedingung 9 verlangte den regulaeren Preis „samt dem Datum, ab dem er gilt“. Ein
+Datum gibt es nach der Produktentscheidung vom 2026-12-09 nicht mehr — der Rabatt
+endet an einem Ereignis. Die Zeile war aus dem ersten Entwurf stehen geblieben; die
+Oberflaeche sagt stattdessen ausdruecklich, dass es kein Datum gibt und wann
+umgestellt wird. Die Bedingung ist entsprechend nachgezogen (im AC-Block oben
+durchgestrichen und ersetzt). Keine Aenderung am Verhalten, nur am Text.
+
+### Grenzfaelle aus der Spezifikation
+
+| Grenzfall | Geprueft | Ergebnis |
+|---|---|---|
+| ~~Kein Folgezyklus eingetragen~~ | entfallen | Der Merker braucht kein Datum, also auch keinen Zyklus |
+| Eingestiegen kurz vor Zyklusende | ja, baulich | Im ganzen Weg kommt kein Datum vor; der Merker haengt an der Rechnung. Der Fall kann nicht mehr entstehen |
+| Ruecklastschrift auf die erste Abbuchung | ja, abgeleitet | Der Merker ist mit der Rechnung verbraucht (DB-Test). Was danach mit der Zahlung passiert, findet keinen Merker mehr vor — nachgefordert wird der rabattierte Betrag (PROJ-37) |
+| Gekuendigt, bevor je abgebucht wurde | ja | DB „Abo ausserhalb des Laufs“: Merker bleibt, wirkt nichts |
+| Einstieg mitten im Zyklus | ja, baulich | wie oben — kein Datum im Spiel |
+| Verwaltung ueberschreibt den Preis | ja | E2E: der Hinweis sagt sofort „es entsteht kein Merker“; DB: ein Preis von Hand wird nicht ueberschrieben |
+| Rabatt groesser als der Preis | ja | Einheitentest: Preis 0 €, Merker `{0, 65}` — der regulaere Preis bleibt unberuehrt |
+| Gutschein wird zwischen Anfrage und Bestaetigung ungueltig | ja | abgelaufen/aufgebraucht/stillgelegt: die Liste zeigt den Code nicht mehr als gueltig, es gibt keinen Vorschlag und keinen Merker. **Eine Variante schlaegt fehl — BUG-1** |
+| Umstieg auf die Flatrate vor der ersten Abbuchung | ja | derselbe Mechanismus wie „Preis von Hand“ (DB-Test) |
+| Zwei Codes, ein Kunde | unveraendert | PROJ-15, Regression gruen |
+
+### Gefundene Fehler
+
+**BUG-1 — Der Bestaetigen-Dialog verspricht einen Merker, der nicht entsteht.
+Schwere: Hoch. Offen.**
+
+Hoch und nicht Mittel, weil hier **Bedingung 10 verletzt** ist — das ist nicht ein
+Grenzfall neben dem Feature, sondern sein Kern: Der Rabatt endet nicht. Der Weg
+dorthin braucht keinen Kunstgriff, nur zwei Kurse und einen Code.
+
+Zwei offene Anfragen mit demselben Code. Die Datenbank laesst das zu, solange der
+Kunde noch kein Abo hat — beide Anfragen tragen den Gutschein.
+
+So nachzustellen (genau so gemessen am 2026-12-10):
+
+1. Ein Kunde ohne Abo stellt zwei Anfragen fuer zwei Kurse, beide mit demselben
+   Code der Art „nur erste Abbuchung“ (65 € Kurspreis, 17 € Rabatt).
+2. Die Verwaltung bestaetigt die erste Anfrage. Dialog: „Nur die erste Abbuchung
+   ueber 48,00 € — ab der zweiten gilt 65,00 €.“ Vorschlag 48 €. Das Abo entsteht
+   mit `intro_price = 48`, `intro_regular_price = 65`. Richtig.
+3. Die Verwaltung bestaetigt die zweite Anfrage. Der Dialog sagt **denselben Satz**
+   und schlaegt wieder 48 € vor.
+4. Das zweite Abo entsteht mit `price = 48`, aber **`intro_price = null`**. Es
+   bleibt fuer immer bei 48 €.
+
+Ursache: Der Merker folgt der *tatsaechlichen* Einloesung. `redeem_coupon_for_booking`
+loest beim zweiten Mal nicht ein, weil der Kunde nun ein Abo hat — die Einloesung
+zaehlt korrekt nur einmal. Der Preis im Feld ist davon unberuehrt, also wird der
+Rabatt gegeben, aber nicht beendet. Genau der Dauerrabatt, den dieses Feature
+abschaffen soll.
+
+Vor PROJ-111 war der Ausgang derselbe (48 € fuer immer) — neu ist, dass die
+Oberflaeche jetzt das Gegenteil zusagt. Eine falsche Zusage ueber Geld ist schlimmer
+als eine fehlende.
+
+Zwei moegliche Wege, beide gehoeren in den Entwicklungsschritt und nicht in die QA:
+
+- **A (eine Zeile):** Der Merker folgt dem angehefteten Gutschein und dem
+  eingetragenen Preis, nicht der Einloesung. Dann haelt die Zusage immer. Der
+  Rabatt *wurde* gegeben, also ist es richtig, ihn zu beenden.
+- **B (groesser, eigenes Thema):** Der Dialog hoert auf, einen Gutschein
+  anzubieten, den die Datenbank nicht mehr einloesen wird — dieselbe Pruefung wie
+  im Einloese-Vorgang. Das raeumt zugleich einen alten Nebeneffekt aus PROJ-15 auf:
+  ein Rabatt, der gewaehrt, aber nie gezaehlt wird.
+
+Empfehlung: **A jetzt, B als eigene Spezifikation.** Der Code ist noch nicht
+ausgeliefert, und A ist eine Zeile.
+
+### Sicherheitsdurchsicht (Red Team)
+
+Fuenf Angriffe versucht, fuenf abgewehrt — alle als dauerhafte Pruefungen in
+`tests/PROJ-111-gutschein-erste-abbuchung-db.test.ts`. Gemessen wurde jeweils der
+**Inhalt danach**, nicht nur „es gab keinen Fehler“: Eine Sperre durch RLS liefert
+leer statt Fehler, und ein Test, der das verwechselt, meldet gruen.
+
+| Versuch | Ergebnis |
+|---|---|
+| Kunde liest die Gutscheintabelle | leer — die Art eines Codes ist Betreibersache |
+| Kunde stellt die Art eines Gutscheins um | ohne Wirkung, Wert unveraendert |
+| Kunde setzt den Merker an seinem **eigenen** Abo (um den Preis senken zu lassen) | ohne Wirkung. Zusaetzlich verbietet die CHECK-Bedingung die Richtung „regulaer unter rabattiert“ |
+| Kunde gibt einen Lastschriftlauf frei | `not authorized` |
+| Unangemeldeter fragt die Gutscheinpruefung | `not authenticated` |
+
+Dazu geprueft: Der Kunde **darf** den Merker an seinem eigenen Abo lesen (gewollt,
+er steht im Profil) — diese Pruefung belegt zugleich, dass die Schreibsperre oben
+wirklich am Schreibrecht scheitert und nicht schon am Leserecht.
+
+Weiter gegen die Oberflaeche geprueft: Die Betraege des Merkers rechnet immer der
+Server aus den Werten der Anfrage; der Bildschirm schickt nur den Preis, und der
+war schon vorher die Entscheidung der Verwaltung (begrenzt durch `MAX_PRICE`). Ein
+Merker laesst sich damit nicht von aussen einschmuggeln.
+
+### Regression
+
+| Suite | Ergebnis | Warum geprueft |
+|---|---|---|
+| PROJ-15 Gutscheine + PROJ-48 Stapel | 21/21 | Die Texte `couponValidPercent`/`couponValidFixed` haben einen Zusatz bekommen; die Stapelvorschau hat eine Zeile mehr |
+| PROJ-41 Preise + PROJ-102 Studierendenpreis | 21/21 | Buchungsdialog und die Abo-Anzeige im Profil |
+| DB: PROJ-68, PROJ-102, PROJ-87, PROJ-111 | 79/79 | `release_collection_run` und `create_invoices_for_collection_run` liegen im Geldweg; PROJ-102 teilt die Regel „ein Preis von Hand sticht eine Vormerkung“ |
+| `npx vitest run src` | 1405/1405 | alle Einheiten- und Komponententests |
+
+### Konsole und Markup
+
+Auf `/admin/gutscheine` (samt Auf- und Zuklappen der neuen Auswahl und einer
+Umstellung in der Liste), `/admin/buchungen` und `/admin/kunden`: **keine Fehler,
+keine React-Warnungen, keine Hydration-Meldung.** Die einzigen vier Meldungen
+betrafen ein Bild auf der Startseite (Next.js-Hinweis zu `loading="eager"`), ohne
+Bezug zu diesem Feature. `tests/markup-verschachtelung.test.ts` 3/3 — die neuen
+`span`-Bloecke stehen in keinem Absatz.
+
+### Nebenbefunde (nicht blockierend)
+
+- **PostgREST und der Vorgabewert.** Eine Einfuegung mit **mehreren** Zeilen in
+  `coupons`, bei der nicht jede Zeile `discount_scope` nennt, scheitert: PostgREST
+  bildet die Vereinigung aller Spalten und schreibt fuer die fehlende ausdruecklich
+  NULL, statt den Vorgabewert greifen zu lassen. Die Anwendung ist nicht betroffen
+  (sie legt einzeln an und setzt die Art immer). Ein Seed oder ein Skript mit
+  gemischten Zeilen laeuft hier auf. Beim Aufbau der E2E-Fixtures gefunden.
+- **Zwei Fallen in den Pruefungen selbst**, beide schon aus anderen Features
+  bekannt und hier erneut zugeschnappt: Der Abschnitt „Mein Abo“ im Kundenbereich
+  ist zugeklappt (wie PROJ-102), und `style: "currency"` liefert in Node und im
+  Browser verschiedene Zeichenfolgen — geprueft wird deshalb die Zahl (wie PROJ-47).
+- **Die Suite raeumt ihren Kurs weg.** PROJ-15 laesst seinen Fixture-Kurs stehen
+  und nutzt ihn wieder; diese Suite loescht ihn, nachdem eine liegengebliebene
+  Zeile in PROJ-107 einmal fuenfundzwanzig Pruefungen verdorben hat. Die
+  Restekontrolle in `afterAll` wirft, wenn Gutschein, Kurs oder Abo uebrig bleiben.
+
+### Urteil
+
+**Nicht auslieferbar, solange BUG-1 offen ist.** Ein Fehler der Schwere Hoch steht
+der Freigabe entgegen, und hier zu Recht: Das Feature hat genau eine Aufgabe — den
+Rabatt beenden — und in einem erreichbaren Fall erledigt es sie nicht, waehrend die
+Oberflaeche das Gegenteil zusagt.
+
+Alles andere ist belegt: der Geldweg, die Rechte, beide Browser, die Regression.
+Die Behebung nach Weg A ist eine Zeile, und der Code ist noch nicht ausgeliefert.
+Status bleibt **In Review**.
 
 ## Deployment
 _To be added by /deploy_

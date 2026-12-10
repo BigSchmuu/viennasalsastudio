@@ -169,6 +169,18 @@ async function raeumeAuf() {
     await service.auth.admin.deleteUser(kunde.id);
   }
   await service.from("coupons").delete().ilike("code", "E2E111%");
+
+  // Auch der Kurs. PROJ-15 laesst seinen stehen und nutzt ihn wieder — nach
+  // der Lektion aus PROJ-107 (eine liegengebliebene Zeile verdarb
+  // fuenfundzwanzig Pruefungen) raeumt diese Suite auch das weg. Erst die
+  // Einstiegstermine, dann der Kurs: Ein Rest in der abhaengigen Tabelle
+  // laesst das Loeschen scheitern, und zwar lautlos.
+  const { data: alteKurse } = await service.from("courses").select("id").like("name", "E2E111%");
+  for (const kurs of alteKurse ?? []) {
+    await service.from("course_entry_dates").delete().eq("course_id", kurs.id);
+    await service.from("course_costs").delete().eq("course_id", kurs.id);
+    await service.from("courses").delete().eq("id", kurs.id);
+  }
 }
 
 test.describe.configure({ mode: "serial" });
@@ -291,9 +303,19 @@ test.beforeAll(async ({}, pruefinfo) => {
 
 test.afterAll(async () => {
   await raeumeAuf();
-  const { data: reste } = await service.from("coupons").select("code").ilike("code", "E2E111%");
-  if ((reste ?? []).length > 0) {
-    throw new Error(`PROJ-111: Gutscheine liegen geblieben: ${reste!.map((r) => r.code).join(", ")}`);
+  const { data: resteCodes } = await service.from("coupons").select("code").ilike("code", "E2E111%");
+  const { data: resteKurse } = await service.from("courses").select("name").like("name", "E2E111%");
+  const { data: resteAbos } = await service
+    .from("subscriptions")
+    .select("id")
+    .in("customer_id", Object.values(KUNDEN).map((k) => k.id).filter(Boolean));
+  const liegengeblieben = [
+    ...(resteCodes ?? []).map((r) => `Gutschein ${r.code}`),
+    ...(resteKurse ?? []).map((r) => `Kurs ${r.name}`),
+    ...((resteAbos ?? []).length ? [`${resteAbos!.length} Abos`] : []),
+  ];
+  if (liegengeblieben.length > 0) {
+    throw new Error(`PROJ-111: liegen geblieben: ${liegengeblieben.join(", ")}`);
   }
 });
 
