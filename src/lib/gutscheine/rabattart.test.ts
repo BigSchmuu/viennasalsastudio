@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   RABATTART_VORGABE,
+  gutscheinNochGueltig,
   introMerker,
   istRabattart,
   rabattartLabel,
@@ -82,5 +83,43 @@ describe("introMerker", () => {
 
   it("merkt nichts bei einem unbrauchbaren Preis", () => {
     expect(introMerker({ art: "first_charge", preis: Number.NaN, regulaerPreis: 60 })).toBeNull();
+  });
+});
+
+describe("gutscheinNochGueltig", () => {
+  const HEUTE = "2026-12-10";
+  const gilt = { active: true, expires_at: null, max_redemptions: 5, redemption_count: 0 };
+
+  it("gilt ohne Ablaufdatum und mit freien Einlösungen", () => {
+    expect(gutscheinNochGueltig(gilt, HEUTE)).toBe(true);
+  });
+
+  it("gilt nicht, wenn er stillgelegt ist", () => {
+    expect(gutscheinNochGueltig({ ...gilt, active: false }, HEUTE)).toBe(false);
+  });
+
+  it("gilt am Ablauftag noch", () => {
+    // Der letzte Tag gehört dem Kunden. Ein „bis“ schließt ein.
+    expect(gutscheinNochGueltig({ ...gilt, expires_at: HEUTE }, HEUTE)).toBe(true);
+  });
+
+  it("gilt am Tag danach nicht mehr", () => {
+    expect(gutscheinNochGueltig({ ...gilt, expires_at: "2026-12-09" }, HEUTE)).toBe(false);
+  });
+
+  it("gilt nicht mehr, wenn alle Einlösungen verbraucht sind", () => {
+    expect(gutscheinNochGueltig({ ...gilt, redemption_count: 5 }, HEUTE)).toBe(false);
+  });
+
+  it("gilt bei der letzten freien Einlösung noch", () => {
+    expect(gutscheinNochGueltig({ ...gilt, redemption_count: 4 }, HEUTE)).toBe(true);
+  });
+
+  it("gilt nach einer Einlösung weiter, solange welche frei sind", () => {
+    // Genau der Fall aus BUG-1: Zwei Anfragen, ein Code. Nach der ersten
+    // Bestätigung steht der Code auf 1 von 5 — er gilt weiter, also sagt der
+    // Dialog bei der zweiten Anfrage wieder einen Merker zu. Und seit der
+    // Behebung entsteht er auch.
+    expect(gutscheinNochGueltig({ ...gilt, redemption_count: 1 }, HEUTE)).toBe(true);
   });
 });

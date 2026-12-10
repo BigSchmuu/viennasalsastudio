@@ -6,7 +6,8 @@ import { enqueueAndDispatch, enqueueNotification } from "@/lib/notifications/dis
 import type { ActionResult } from "@/lib/actions/types";
 import { MAX_PRICE } from "@/lib/validations/booking";
 import { STAPEL_MAX } from "@/lib/bookings/stapel";
-import { introMerker, zuRabattart } from "@/lib/gutscheine/rabattart";
+import { gutscheinNochGueltig, introMerker, zuRabattart } from "@/lib/gutscheine/rabattart";
+import { heuteInWien } from "@/lib/constants/zeitzone";
 
 export async function confirmRegularBooking(
   bookingId: string,
@@ -35,7 +36,10 @@ export async function confirmRegularBooking(
     .select(
       // PROJ-111: Der regulaere Preis (aus der Anfrage, sonst vom Kurs) und die
       // Art des Gutscheins — beides braucht der Merker am Abo.
-      "id, customer_id, type, status, course_id, desired_plan, chosen_date, wants_student_price, price, courses(dance_style_id, price), coupons(discount_scope)"
+      // PROJ-111 BUG-1: Dieselben Felder, aus denen der Bildschirm seinen
+      // Hinweis und den Preisvorschlag ableitet. Nur so sagen Dialog und
+      // Server dasselbe.
+      "id, customer_id, type, status, course_id, desired_plan, chosen_date, wants_student_price, price, courses(dance_style_id, price), coupons(discount_scope, active, expires_at, max_redemptions, redemption_count)"
     )
     .eq("id", bookingId)
     .single();
@@ -49,22 +53,30 @@ export async function confirmRegularBooking(
   // relies on the subscription not existing yet. A coupon that's since
   // become invalid (expired/exhausted/deactivated) is silently not redeemed;
   // the booking still gets confirmed either way.
-  const { data: eingeloest } = await supabase.rpc("redeem_coupon_for_booking", {
-    p_booking_id: bookingId,
-  });
+  await supabase.rpc("redeem_coupon_for_booking", { p_booking_id: bookingId });
 
-  // PROJ-111: Der Merker folgt der tatsaechlichen Einloesung. Wurde der
-  // Gutschein nicht eingeloest (abgelaufen, aufgebraucht, stillgelegt, oder der
-  // Kunde hatte schon ein Abo), gab es kein Versprechen — dann entsteht auch
-  // kein Merker, selbst wenn der Betreiber den rabattierten Preis eintraegt.
-  const gutscheinEingeloest = (eingeloest ?? []).length > 0;
-  const intro = gutscheinEingeloest
-    ? introMerker({
-        art: zuRabattart(booking.coupons?.discount_scope),
-        preis: price,
-        regulaerPreis: booking.price ?? booking.courses?.price ?? null,
-      })
-    : null;
+  // PROJ-111: Der Merker folgt dem angehefteten Gutschein und dem eingetragenen
+  // Preis — nicht der Einloesung.
+  //
+  // Zuerst hing er an der Einloesung, und das war falsch (QA 2026-12-10,
+  // BUG-1): Zwei offene Anfragen mit demselben Code sind zulaessig, solange der
+  // Kunde kein Abo hat. Beim zweiten Bestaetigen loest der Gutschein nicht mehr
+  // ein, weil es nun ein Abo gibt — der Preis im Feld blieb aber der
+  // rabattierte. Der Rabatt wurde also gegeben und nie beendet, und der Dialog
+  // hatte das Gegenteil zugesagt. Gemessen: Das zweite Abo blieb fuer immer bei
+  // 48 statt 65 Euro.
+  //
+  // Dass der Code nur einmal als eingeloest zaehlt, bleibt richtig und bleibt
+  // Sache der Datenbank. Wer einen Rabatt gewaehrt, beendet ihn auch.
+  const gutschein = booking.coupons;
+  const intro =
+    gutschein !== null && gutscheinNochGueltig(gutschein, heuteInWien())
+      ? introMerker({
+          art: zuRabattart(gutschein.discount_scope),
+          preis: price,
+          regulaerPreis: booking.price ?? booking.courses?.price ?? null,
+        })
+      : null;
 
   const { data: subscription, error: subError } = await supabase
     .from("subscriptions")
@@ -264,8 +276,9 @@ export async function bestaetigeBuchungenStapel(
   const { data: buchungen, error: leseFehler } = await supabase
     .from("course_bookings")
     .select(
-      // PROJ-111: wie beim einzelnen Bestaetigen — Preis und Gutscheinart.
-      "id, customer_id, type, status, course_id, desired_plan, chosen_date, wants_student_price, price, profiles(full_name), courses(dance_style_id, price), coupons(discount_scope)"
+      // PROJ-111: wie beim einzelnen Bestaetigen — Preis, Gutscheinart und die
+      // Felder, aus denen die Gueltigkeit folgt.
+      "id, customer_id, type, status, course_id, desired_plan, chosen_date, wants_student_price, price, profiles(full_name), courses(dance_style_id, price), coupons(discount_scope, active, expires_at, max_redemptions, redemption_count)"
     )
     .in("id", eintraege.map((e) => e.buchungId));
 
@@ -293,18 +306,19 @@ export async function bestaetigeBuchungenStapel(
     if (buchung.type === "regular") {
       // Vor dem Abo einlösen: Die Prüfung im Gutschein-Vorgang verlässt sich
       // darauf, dass es noch kein Abo gibt.
-      const { data: eingeloest } = await supabase.rpc("redeem_coupon_for_booking", {
-        p_booking_id: buchung.id,
-      });
+      await supabase.rpc("redeem_coupon_for_booking", { p_booking_id: buchung.id });
 
-      // PROJ-111: derselbe Merker wie im Einzelweg, aus demselben Baustein.
-      const intro = (eingeloest ?? []).length
-        ? introMerker({
-            art: zuRabattart(buchung.coupons?.discount_scope),
-            preis: eintrag.preis,
-            regulaerPreis: buchung.price ?? buchung.courses?.price ?? null,
-          })
-        : null;
+      // PROJ-111: derselbe Merker wie im Einzelweg, aus demselben Baustein und
+      // nach derselben Regel (siehe die Begruendung dort).
+      const gutschein = buchung.coupons;
+      const intro =
+        gutschein !== null && gutscheinNochGueltig(gutschein, heuteInWien())
+          ? introMerker({
+              art: zuRabattart(gutschein.discount_scope),
+              preis: eintrag.preis,
+              regulaerPreis: buchung.price ?? buchung.courses?.price ?? null,
+            })
+          : null;
 
       const { data: abo, error: aboFehler } = await supabase
         .from("subscriptions")

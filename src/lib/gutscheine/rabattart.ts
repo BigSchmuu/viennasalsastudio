@@ -69,3 +69,35 @@ export function introMerker({
   if (regulaerPreis - preis <= CENT) return null;
   return { introPreis: preis, regulaerPreis };
 }
+
+export type Gutscheinstand = {
+  active: boolean;
+  expires_at: string | null;
+  max_redemptions: number;
+  redemption_count: number;
+};
+
+/**
+ * Gilt dieser Gutschein heute noch?
+ *
+ * Diese Regel stand bisher zweimal da: einmal im Bildschirm der
+ * Buchungsverwaltung, der den Hinweis und den Preisvorschlag daraus ableitet,
+ * und einmal gar nicht im Server, der die Art ungeprueft las. Das ist in der
+ * QA am 2026-12-10 aufgefallen (BUG-1): Der Dialog sagte einen Merker zu, den
+ * der Server nicht anlegte. Jetzt lesen beide dieselbe Antwort.
+ *
+ * Gegen den Wiener Kalendertag, nicht den UTC-Tag — sonst gilt ein
+ * Ablaufdatum nachts zwei Stunden lang als vergangen.
+ *
+ * Das ist **nicht** die Einloesung. Die entscheidet die Datenbank in
+ * `redeem_coupon_for_booking`, atomar und mit der zusaetzlichen Bedingung
+ * „dieser Kunde hat noch kein Abo“. Hier geht es um die Frage, die dem Kunden
+ * und der Verwaltung gestellt wurde: Sieht dieser Code gerade gueltig aus?
+ */
+export function gutscheinNochGueltig(gutschein: Gutscheinstand, heute: string): boolean {
+  return (
+    gutschein.active &&
+    (gutschein.expires_at === null || gutschein.expires_at >= heute) &&
+    gutschein.redemption_count < gutschein.max_redemptions
+  );
+}

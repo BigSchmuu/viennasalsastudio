@@ -4,7 +4,7 @@ import { heuteInWien } from "@/lib/constants/zeitzone";
 import { PricingForm } from "@/components/admin/bookings/pricing-form";
 import { readStudioPricing } from "@/lib/pricing";
 import { bookingTypeValues, bookingStatusValues } from "@/lib/constants/booking";
-import { zuRabattart } from "@/lib/gutscheine/rabattart";
+import { gutscheinNochGueltig, zuRabattart } from "@/lib/gutscheine/rabattart";
 
 const SORTABLE_COLUMNS = ["customer_name", "course_name", "chosen_date"] as const;
 
@@ -75,11 +75,11 @@ export default async function BuchungenPage({
 
   const bookings: AdminBookingRow[] = (bookingsRes.data ?? []).map((b) => {
     const coupon = b.coupons;
-    const couponStillValid =
-      !!coupon &&
-      coupon.active &&
-      (!coupon.expires_at || coupon.expires_at >= today) &&
-      coupon.redemption_count < coupon.max_redemptions;
+    // PROJ-111 BUG-1: Dieselbe Regel wie in der Serveraktion, und zwar aus
+    // derselben Funktion. Zuvor stand sie hier als Ausdruck und dort gar
+    // nicht — der Dialog sagte deshalb einen Rabattmerker zu, den das
+    // Bestaetigen nicht anlegte.
+    const couponStillValid = coupon !== null && gutscheinNochGueltig(coupon, today);
 
     return {
       id: b.id,

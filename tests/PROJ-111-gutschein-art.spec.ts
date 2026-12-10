@@ -36,6 +36,8 @@ const ADMIN = { email: "e2e8-admin@viennasalsastudio.test", password: "CorrectPa
 const PASSWORT = "CorrectPassword123!";
 
 const KURS = "E2E111 Gutschein Kurs";
+/** Fuer BUG-1: Zwei Anfragen brauchen zwei Kurse. */
+const KURS_ZWEI = "E2E111 Zweiter Kurs";
 const KURSPREIS = 65;
 const EINSTIEG = "2027-01-04";
 
@@ -52,6 +54,7 @@ const CODE_BESTAND = `E2E111BESTAND${marke}`;
  * zwar zu Recht: Die Oberfläche zeigte richtig, dass es nichts umzustellen gibt.
  */
 const CODE_STAPEL = `E2E111STAPEL${marke}`;
+const CODE_ZWEIFACH = `E2E111ZWEIFACH${marke}`;
 const CODE_NEU = `E2E111NEU${marke}`;
 
 /** Drei Kunden, drei Abläufe — jeder Gutschein gilt nur beim ersten Abo. */
@@ -59,12 +62,15 @@ const KUNDEN = {
   erste: { nachname: "Erste", mail: `proj111-erste-${marke}@viennasalsastudio.test`, id: "" },
   dauer: { nachname: "Dauerhaft", mail: `proj111-dauer-${marke}@viennasalsastudio.test`, id: "" },
   stapel: { nachname: "Stapel", mail: `proj111-stapel-${marke}@viennasalsastudio.test`, id: "" },
+  zweifach: { nachname: "Zweifach", mail: `proj111-zweifach-${marke}@viennasalsastudio.test`, id: "" },
 };
 type Kundenschluessel = keyof typeof KUNDEN;
 
 const name = (k: Kundenschluessel) => `E2E111 ${KUNDEN[k].nachname}`;
 
 let kursId = "";
+let kursZweiId = "";
+let codeZweifachId = "";
 
 const BUCHUNGSKNOPF = /Jetzt buchen|Buchen|Anfrage läuft|Auf der Warteliste|Du bist in diesem Kurs/;
 
@@ -200,29 +206,22 @@ test.beforeAll(async ({}, pruefinfo) => {
   await raeumeAuf();
 
   // Kurs mit einem glatten Preis: 65 € minus 17 € sind 48 €, und 20 % sind 52 €.
-  const { data: vorhanden } = await service.from("courses").select("id").eq("name", KURS).maybeSingle();
-  if (vorhanden) {
-    kursId = vorhanden.id;
-    await service.from("courses").update({ price: KURSPREIS }).eq("id", kursId);
-  } else {
-    const { data: raum } = await service.from("rooms").select("id").limit(1).single();
+  const { data: raum } = await service.from("rooms").select("id").limit(1).single();
+  async function legeKursAn(name: string): Promise<string> {
     const { data: kurs, error } = await service
       .from("courses")
-      .insert({ name: KURS, room_id: raum!.id, role_query_enabled: false, price: KURSPREIS })
+      .insert({ name, room_id: raum!.id, role_query_enabled: false, price: KURSPREIS })
       .select("id")
       .single();
-    if (error || !kurs) throw new Error(`PROJ-111 Kurs: ${error?.message}`);
-    kursId = kurs.id;
+    if (error || !kurs) throw new Error(`PROJ-111 Kurs ${name}: ${error?.message}`);
+    const { error: tf } = await service
+      .from("course_entry_dates")
+      .insert({ course_id: kurs.id, entry_date: EINSTIEG });
+    if (tf) throw new Error(`PROJ-111 Einstiegstermin ${name}: ${tf.message}`);
+    return kurs.id;
   }
-  const { data: termin } = await service
-    .from("course_entry_dates")
-    .select("id")
-    .eq("course_id", kursId)
-    .eq("entry_date", EINSTIEG)
-    .maybeSingle();
-  if (!termin) {
-    await service.from("course_entry_dates").insert({ course_id: kursId, entry_date: EINSTIEG });
-  }
+  kursId = await legeKursAn(KURS);
+  kursZweiId = await legeKursAn(KURS_ZWEI);
 
   for (const schluessel of Object.keys(KUNDEN) as Kundenschluessel[]) {
     const kunde = KUNDEN[schluessel];
@@ -292,12 +291,24 @@ test.beforeAll(async ({}, pruefinfo) => {
       max_redemptions: 9,
       discount_scope: "first_charge",
     },
+    {
+      code: CODE_ZWEIFACH,
+      discount_type: "fixed",
+      discount_amount: 17,
+      max_redemptions: 9,
+      discount_scope: "first_charge",
+    },
     // Ohne Angabe der Art — so steht ein Code von vor PROJ-111 in der Tabelle.
     { code: CODE_BESTAND, discount_type: "fixed", discount_amount: 5, max_redemptions: 9 },
   ];
   for (const code of codes) {
-    const { error: codeFehler } = await service.from("coupons").insert(code as never);
+    const { data: angelegt, error: codeFehler } = await service
+      .from("coupons")
+      .insert(code as never)
+      .select("id")
+      .single();
     if (codeFehler) throw new Error(`PROJ-111 Gutschein ${code.code}: ${codeFehler.message}`);
+    if (code.code === CODE_ZWEIFACH) codeZweifachId = (angelegt as { id: string }).id;
   }
 });
 
@@ -569,5 +580,76 @@ test.describe("PROJ-111: Bestätigen und was danach am Abo steht", () => {
     await oeffneKundenakte(page, "stapel");
     await expect(page.getByTestId("intro-rabatt")).toBeVisible();
     await expect(page.getByTestId("intro-rabatt")).toContainText(preis(KURSPREIS));
+  });
+  test("BUG-1: Zwei Anfragen mit demselben Code — beide Abos fallen zurück", async ({ page }) => {
+    // Die Datenbank laesst zwei offene Anfragen mit demselben Code zu, solange
+    // der Kunde kein Abo hat. Beim zweiten Bestaetigen loest der Gutschein
+    // nicht mehr ein — der Preis im Feld ist aber der rabattierte.
+    //
+    // Erst hing der Merker an der Einloesung. Dann sagte der Dialog beim
+    // zweiten Mal dasselbe zu wie beim ersten und das Abo blieb trotzdem fuer
+    // immer beim rabattierten Preis (QA 2026-12-10, gemessen). Seitdem folgt
+    // der Merker dem angehefteten Gutschein: Wer einen Rabatt gewaehrt, beendet
+    // ihn auch.
+    //
+    // Die zwei Anfragen entstehen hier direkt in der Datenbank. Der Weg dorthin
+    // ist nicht der Gegenstand — er wird oben durch die Oberflaeche gegangen —,
+    // und zwei vollstaendige Buchungsablaeufe kosteten zwei Minuten fuer nichts.
+    for (const kurs of [kursId, kursZweiId]) {
+      const { error } = await service.from("course_bookings").insert({
+        customer_id: KUNDEN.zweifach.id,
+        course_id: kurs,
+        type: "regular",
+        status: "open",
+        chosen_date: EINSTIEG,
+        desired_plan: "single_course",
+        price: KURSPREIS,
+        coupon_id: codeZweifachId,
+        terms_accepted_at: new Date().toISOString(),
+        terms_version: "2026-12",
+      });
+      if (error) throw new Error(`Anfrage fuer BUG-1: ${error.message}`);
+    }
+
+    await anmelden(page, ADMIN);
+
+    for (const runde of [1, 2]) {
+      await gehZu(page, "/admin/buchungen");
+      await page.waitForTimeout(2000);
+      const zeile = page
+        .locator("tr", { hasText: name("zweifach") })
+        .filter({ hasText: "Buchungsanfrage" })
+        .first();
+      await zeile.getByRole("button", { name: "Bestätigen" }).click();
+      await page.waitForTimeout(1500);
+
+      // Beide Male dieselbe Zusage — und beide Male muss sie stimmen.
+      await expect(
+        page.locator("#sub-price"),
+        `Runde ${runde}: Preis nicht rabattiert vorgeschlagen`
+      ).toHaveValue("48");
+      await expect(
+        page.getByTestId("gutschein-art"),
+        `Runde ${runde}: der Dialog nennt den regulären Preis nicht`
+      ).toContainText(preis(KURSPREIS));
+
+      await page.getByRole("dialog").getByRole("button", { name: "Bestätigen" }).click();
+      await page.waitForTimeout(2500);
+    }
+
+    await oeffneKundenakte(page, "zweifach");
+    await expect(
+      page.getByTestId("intro-rabatt"),
+      "Ein Abo blieb ohne Merker — und damit für immer beim rabattierten Preis"
+    ).toHaveCount(2);
+
+    // Eingelöst wird der Code trotzdem nur einmal. Das war nie der Fehler und
+    // soll es auch nicht werden.
+    const { data: stand } = await service
+      .from("coupons")
+      .select("redemption_count")
+      .eq("id", codeZweifachId)
+      .single();
+    expect(stand?.redemption_count, "Der Code darf nur einmal zählen").toBe(1);
   });
 });
