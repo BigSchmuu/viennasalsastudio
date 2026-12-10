@@ -1,6 +1,6 @@
 # PROJ-111: Gutschein — Dauerrabatt oder nur die erste Abbuchung
 
-## Status: Approved
+## Status: Deployed
 **Created:** 2026-12-09
 **Last Updated:** 2026-12-10
 
@@ -668,4 +668,41 @@ Testdatenbank. Sie muss in der Produktion eingespielt sein, **bevor** der Code
 dorthin geht — sonst zeigt die Gutscheinliste einen Fehler statt der Codes.
 
 ## Deployment
-_To be added by /deploy_
+
+**Stand:** `7007258` — **Deploy:** `dpl_5uH7mJWAhGERd2i6iKN5xt1uUb9w`, 2026-12-10
+14:46 (Wien), Bauzeit 1 min. Tag `v1.111.0-PROJ-111`. Betroffen sind
+`https://app.viennasalsastudio.at/admin/gutscheine` (die neue Auswahl im Formular
+und die Spalte „Gilt“ in der Liste), `/admin/buchungen` (der Hinweis im
+Bestätigen-Dialog und in der Stapelvorschau), `/admin/kunden/<id>` und `/profil`.
+
+Wie bei PROJ-110 über die **Git-Anbindung**: Der Push auf `main` hat den Deploy von
+selbst ausgelöst. Beide Aliasse zeigen auf diesen Deploy,
+`viennasalsastudio-git-main-…` eingeschlossen — der Beleg, dass es ein echter
+Git-Deploy war und kein CLI-Wurf. Sechs Commits, ausschließlich PROJ-111.
+
+Die Reihenfolge stimmte: Die Migration
+`20261209233000_proj111_gutschein_art_und_erste_abbuchung.sql` war vor dem Push in
+der Produktion (Betreiber, 2026-12-10). Das war hier nicht Formsache — die
+Gutscheinliste liest `discount_scope`. Ohne die Spalte hätte die Seite einen
+Fehler gezeigt statt der Codes.
+
+### Nachgeprüft gegen die Produktion
+- `/` antwortet mit **200**
+- `/admin/gutscheine`, `/admin/buchungen` und `/admin/kunden` antworten einem
+  anonymen Besucher mit **307** nach `/login?redirect=/admin`, `/profil` mit **307**
+  nach `/login?redirect=%2Fprofil`. Die Routen sind also ausgeliefert (ein fehlender
+  Build hätte 404 ergeben, ein Serverfehler 500) **und** die Wache greift
+- Keine neuen Umgebungsvariablen, also nichts in Vercel nachzutragen
+- `tsc`, Lint und Build liefen vor dem Push lokal durch; der Vercel-Build ebenso
+
+**Was von hier aus nicht geprüft werden kann:** Dass `discount_scope` in der
+Produktion wirklich lesbar ist. Der anonyme Besucher wird umgeleitet, **bevor** die
+Abfrage läuft — die 307 beweist die Route, nicht die Spalte. Dafür wäre eine
+Anmeldung in der Produktion nötig, und Produktionsdaten bleiben außerhalb der
+Konversation (CLAUDE.md).
+
+Der erste Blick gehört deshalb dem Betreiber, und ein Aufruf reicht: **`/admin/gutscheine`
+öffnen.** Zeigt die Liste die bestehenden Codes mit der Spalte „Gilt“ auf
+„Dauerrabatt“, ist alles belegt — die Spalte existiert, der Vorgabewert hat
+gegriffen, und die Bestandscodes wirken weiter wie bisher. Zeigt die Seite einen
+Fehler, fehlt die Migration.
