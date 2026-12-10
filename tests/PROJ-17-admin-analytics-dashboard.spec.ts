@@ -30,22 +30,34 @@ test.describe("PROJ-17: Admin-Analytics-Dashboard", () => {
     await page.waitForTimeout(1000);
 
     await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
-    await expect(page.getByText("Umsatz im Zeitraum")).toBeVisible();
+    // PROJ-110 hat die Kachel umbenannt: Sie hiess „Umsatz im Zeitraum“ und zaehlte
+    // Rechnungen; jetzt heisst sie „Einnahmen im Zeitraum“ und zaehlt Geldeingang.
+    await expect(page.getByText("Einnahmen im Zeitraum")).toBeVisible();
     await expect(page.getByText("Auslastung (aktuell)")).toBeVisible();
     await expect(page.getByText("Kündigungen im Zeitraum")).toBeVisible();
     await expect(page.getByRole("link", { name: "Dashboard" })).toHaveClass(/bg-primary/);
   });
 
-  test("AC3, AC9: Eigener Zeitraum mit Rechnungsdaten zeigt Umsatz und Trend-Chart", async ({ page }) => {
+  test("AC3, AC9: Eigener Zeitraum mit Zahlungen zeigt Einnahmen und Trend-Chart", async ({ page }) => {
     await login(page, ADMIN);
     await page.goto("/admin?from=2026-12-01&to=2028-01-31");
     await page.waitForTimeout(1000);
 
-    const revenueTile = page.getByText("Umsatz im Zeitraum").locator("xpath=following-sibling::*").first();
+    const revenueTile = page
+      .getByText("Einnahmen im Zeitraum")
+      .locator("xpath=following-sibling::*")
+      .first();
     await expect(revenueTile).not.toHaveText("€ 0,00");
-    await expect(page.getByText("Umsatz-Verlauf")).toBeVisible();
-    // Only the cancellation chart (no cancellations in this range) should show the empty-state text.
-    await expect(page.getByText("Noch keine Daten für diesen Zeitraum")).toHaveCount(1);
+    // Geprueft wird der Einnahmen-Graph selbst: Er hat Daten, also fehlt in
+    // seinem Bereich der Leerhinweis. Vorher stand hier
+    // `toHaveCount(1)` ueber die ganze Seite — das behauptete nebenbei, im
+    // Zeitraum gaebe es **keine** Kuendigungen. Das war am 2026-08-18 wahr und
+    // ist es nicht mehr: Die Testdatenbank ist geteilt und waechst, und eine
+    // fremde Kuendigung in diesem Fenster liess den Test fallen.
+    // Siehe [[no-staging-test-assumptions]].
+    const verlauf = page.getByRole("region", { name: "Einnahmen-Verlauf" });
+    await expect(verlauf).toBeVisible();
+    await expect(verlauf.getByText("Noch keine Daten für diesen Zeitraum")).toHaveCount(0);
   });
 
   test("AC9: Eigener Zeitraum zeigt hinterlegte Kündigung in Kachel und Trend-Chart", async ({ page }) => {
@@ -117,7 +129,15 @@ test.describe("PROJ-17: Admin-Analytics-Dashboard", () => {
     await page.goto("/admin?from=2020-01-01&to=2020-01-31");
     await page.waitForTimeout(1000);
 
-    await expect(page.getByText("€ 0,00")).toBeVisible();
+    // „€ 0,00“ steht seit PROJ-110 dreimal auf der Seite: in der Kachel und
+    // zweimal in ihrer Unterzeile („Lastschrift … · Barzahlung …“). Geprueft wird
+    // deshalb der Wert der Kachel und nicht irgendein Vorkommen — sonst bricht
+    // der Test an der Mehrdeutigkeit statt an der Sache.
+    const einnahmen = page
+      .getByText("Einnahmen im Zeitraum")
+      .locator("xpath=following-sibling::*")
+      .first();
+    await expect(einnahmen).toHaveText("€ 0,00");
     await expect(page.getByText("Noch keine Daten für diesen Zeitraum")).toHaveCount(2);
   });
 

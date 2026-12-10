@@ -622,7 +622,10 @@ test.describe("PROJ-110 Finanzüberblick", () => {
     // Der Satz ist geblieben und weiß, zu welchem Kurs er gehörte.
     const zeile = page.getByRole("row").filter({ hasText: name });
     await expect(zeile, await meldungen(page)).toHaveCount(1);
-    await expect(zeile.getByText("Kurs gelöscht")).toBeVisible();
+    // Genau dieser Text, nicht als Teilstueck: Der Fixture-Kurs heisst
+    // „E2E110E Kurs geloescht“ und enthaelt damit selbst, was auf dem Abzeichen
+    // steht. Ohne exact trifft der Locator beide und bricht ab.
+    await expect(zeile.getByText("Kurs gelöscht", { exact: true })).toBeVisible();
     await expect(zeile).toContainText(betrag(MIETE_JE_TERMIN));
     await expect(zeile).toContainText(betrag(HONORAR_JE_TERMIN));
 

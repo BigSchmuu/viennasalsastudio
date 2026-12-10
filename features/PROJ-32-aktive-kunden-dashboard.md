@@ -2,7 +2,7 @@
 
 ## Status: Deployed
 **Created:** 2026-08-21
-**Last Updated:** 2026-08-21
+**Last Updated:** 2026-12-10
 
 ## Dependencies
 - PROJ-17 (Admin-Analytics-Dashboard)
@@ -57,7 +57,7 @@
 ```
 Admin-Dashboard (/admin)
 └── Kachel-Reihe (bisher 3, neu 4 Kacheln)
-    ├── Umsatz im Zeitraum (bestehend)
+    ├── Einnahmen im Zeitraum (bestehend; hiess bis PROJ-110 „Umsatz im Zeitraum“)
     ├── Auslastung (bestehend)
     ├── Kündigungen im Zeitraum (bestehend)
     └── Aktive Kunden (NEU)

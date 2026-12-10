@@ -2,7 +2,7 @@
 
 ## Status: Deployed
 **Created:** 2026-08-18
-**Last Updated:** 2026-08-18
+**Last Updated:** 2026-12-10
 
 ## Dependencies
 - Requires: PROJ-2 (Auth & Kundenprofil) — Admin muss eingeloggt sein
@@ -32,15 +32,26 @@
 
 **Format:** Angenommen [Vorbedingung] / Wenn [Aktion] / Dann [Ergebnis]
 
+> **Nachtrag vom 2026-12-10 — die erste Kachel heißt nicht mehr „Umsatz“.**
+> PROJ-110 (Finanzüberblick, ausgeliefert am 2026-12-09) hat sie in
+> **„Einnahmen im Zeitraum“** umbenannt und ihr eine Unterzeile
+> „Lastschrift … · Barzahlung …“ gegeben; der Graph heißt jetzt
+> **„Einnahmen-Verlauf“**. Das ist nicht nur ein Wort: Gezählt wird seither der
+> **Geldeingang** aus `finanz_zahlungsstrom_intern` (Lastschrift, Barzahlung,
+> Rückbuchungen) und nicht mehr die Summe der Rechnungen. Die Bedingungen
+> unten stehen im Wortlaut von 2026-08-18; wo sie „Umsatz“ sagen, gilt die
+> Festlegung aus PROJ-110. Aufgefallen im Volllauf am 2026-12-10, in dem acht
+> Prüfungen aus PROJ-17 und PROJ-32 am alten Wortlaut scheiterten.
+
 - [ ] Angenommen ein Admin loggt sich ein, wenn der Login erfolgreich ist, dann landet er direkt auf dem Analytics-Dashboard (statt wie bisher auf „Standorte")
-- [ ] Angenommen das Dashboard wird geöffnet, dann zeigt eine Kennzahl-Kachel den Umsatz des laufenden Monats (Summe der Rechnungen ohne zurückgebuchte)
-- [ ] Angenommen das Dashboard wird geöffnet, dann zeigt ein Trend-Chart den Umsatz-Verlauf der letzten 12 Monate
+- [ ] Angenommen das Dashboard wird geöffnet, dann zeigt eine Kennzahl-Kachel ~~den Umsatz des laufenden Monats (Summe der Rechnungen ohne zurückgebuchte)~~ **die Einnahmen des laufenden Monats (Geldeingang, seit PROJ-110)**
+- [ ] Angenommen das Dashboard wird geöffnet, dann zeigt ein Trend-Chart den ~~Umsatz-Verlauf~~ **Einnahmen-Verlauf** der letzten 12 Monate
 - [ ] Angenommen das Dashboard wird geöffnet, dann zeigt eine Kennzahl-Kachel die aktuelle Gesamt-Auslastung (belegte Plätze ÷ Gesamtkapazität, jetzt gerade) über alle Kurse mit gesetzter maximaler Teilnehmerzahl
 - [ ] Angenommen das Dashboard wird geöffnet, dann zeigt eine Liste alle Kurse mit gesetzter maximaler Teilnehmerzahl, sortiert nach aktueller Auslastung absteigend
 - [ ] Angenommen ein Admin wählt einen eigenen Zeitraum, dann bleiben die Auslastungs-Kachel und die Auslastungs-Liste unverändert (zeigen weiterhin den aktuellen Stand, nicht den gewählten Zeitraum)
 - [ ] Angenommen das Dashboard wird geöffnet, dann zeigt eine Kennzahl-Kachel die Anzahl endgültig gekündigter Abos im laufenden Monat, getrennt von einer Kennzahl für pausierte Abos
 - [ ] Angenommen das Dashboard wird geöffnet, dann zeigt ein Trend-Chart die Anzahl der Kündigungen pro Monat der letzten 12 Monate
-- [ ] Angenommen ein Admin wählt einen eigenen Zeitraum (Start- und Enddatum), wenn der Zeitraum bestätigt wird, dann aktualisieren sich sowohl die Kennzahl-Kacheln (Umsatz, Kündigungen) als auch beide Trend-Charts für diesen Zeitraum
+- [ ] Angenommen ein Admin wählt einen eigenen Zeitraum (Start- und Enddatum), wenn der Zeitraum bestätigt wird, dann aktualisieren sich sowohl die Kennzahl-Kacheln (~~Umsatz~~ **Einnahmen**, Kündigungen) als auch beide Trend-Charts für diesen Zeitraum
 - [ ] Angenommen ein Admin wählt ein Enddatum vor dem Startdatum, wenn er den Zeitraum bestätigt, dann erscheint eine Validierungsfehlermeldung und der vorherige Zeitraum bleibt aktiv
 - [ ] Angenommen für den gewählten Zeitraum liegen keine Rechnungen oder Kündigungen vor, dann zeigen die Kennzahl-Kacheln „€0" bzw. „0" und die Trend-Charts einen Hinweistext statt einer leeren Grafik
 - [ ] Angenommen ein Kunde ohne Admin-Rolle versucht, die Dashboard-Route direkt aufzurufen, dann wird der Zugriff verweigert (bestehendes `requireAdmin`-Muster)
@@ -66,6 +77,7 @@
 |----------|-----------|------|
 | Dashboard wird die neue Standard-Startseite für Admins (statt Weiterleitung zu „Standorte") | Admin soll sofortigen Geschäfts-Überblick beim Login bekommen, statt erst navigieren zu müssen | 2026-08-18 |
 | Umsatz schließt zurückgebuchte Rechnungen (Rücklastschrift) aus | Zeigt den tatsächlichen Geldeingang statt nur den fakturierten Betrag | 2026-08-18 |
+| Die Kachel heißt „Einnahmen im Zeitraum“ und zählt Geldeingang, nicht Rechnungen | Konsequenz aus PROJ-110: Der Finanzüberblick rechnet den Zahlungsstrom, und zwei verschiedene Wahrheiten zum Geld auf zwei Seiten wären schlimmer als eine geänderte Überschrift. Die Absicht von 2026-08-18 war schon damals der tatsächliche Geldeingang — PROJ-110 macht sie exakt. Hier nachgetragen, nachdem der Volllauf am 2026-12-10 den alten Wortlaut aufgedeckt hat | 2026-12-10 |
 | Auslastung zeigt immer den aktuellen Stand, unabhängig vom gewählten Zeitraum (revidiert gegenüber der ursprünglichen Interview-Entscheidung) | Bei der Umsetzung festgestellt: Abo-Pausierungen und -Reaktivierungen haben ebenso wenig einen gespeicherten Verlauf wie Kursbuchungen — nicht nur Kursbuchungen wie ursprünglich angenommen. Eine „genaue" Abo-Rekonstruktion war ein Irrtum; eine belastbare Rückrechnung ist mit den aktuellen Daten für keine der beiden Quellen möglich. Eine irreführende Schätzung wurde einer ehrlichen, immer-aktuellen Kennzahl vorgezogen | 2026-08-18 |
 | Kurse ohne gesetzte maximale Teilnehmerzahl werden aus der Auslastungs-Berechnung ausgeschlossen | Eine Prozentangabe wäre bei unbegrenzter Kapazität nicht aussagekräftig | 2026-08-18 |
 | Churn = nur absolute Anzahl endgültiger Kündigungen; Pausierungen werden als eigene, getrennte Kennzahl ausgewiesen | Ein pausierter Kunde ist kein endgültiger Verlust und kann jederzeit zurückkehren — eine vermischte Kennzahl wäre irreführend | 2026-08-18 |

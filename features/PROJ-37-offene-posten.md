@@ -2,7 +2,7 @@
 
 ## Status: Deployed
 **Created:** 2026-08-22
-**Last Updated:** 2026-08-22
+**Last Updated:** 2026-12-10
 
 ## Dependencies
 - Requires: PROJ-10 (Rechnungsarchiv) — Rücklastschriften werden dort bereits markiert (`invoices.bounced_at`).
@@ -48,6 +48,15 @@
 - [ ] Angenommen der E-Mail-Versand schlägt fehl, wenn der Admin auf "Erinnerung senden" klickt, dann erscheint eine Fehlermeldung und der Posten wird **nicht** als erinnert markiert.
 
 ### Erledigt markieren
+
+> **Nachtrag vom 2026-12-10 — ein Knopf ist zu zwei geworden.**
+> PROJ-110 hat „Erledigt“ aufgeteilt in **„Bezahlt“** und
+> **„Abgeschrieben“**; die Art landet als `invoices.settled_kind` am Posten.
+> Beide erledigen ihn wie unten beschrieben, aber der Finanzüberblick rechnet
+> sie getrennt — das eine ist Geld, das andere ein Verzicht. Die Bedingungen
+> unten gelten unverändert für beide Wege. Aufgefallen im Volllauf am
+> 2026-12-10, in dem die Prüfung zu AC4 noch auf den alten Knopf wartete.
+
 - [ ] Angenommen ein Kunde hat anderweitig bezahlt, wenn der Admin den Posten als "erledigt" markiert und bestätigt, dann verschwindet er aus der Liste und die Gesamtsumme sinkt entsprechend.
 - [ ] Angenommen ein Posten wurde versehentlich als erledigt markiert, wenn der Admin ihn in einer Ansicht "auch erledigte anzeigen" wieder öffnet, dann kann er die Markierung zurücknehmen.
 
@@ -79,6 +88,7 @@
 | "Offen" = nur Rücklastschriften | Unbezahlte Vor-Ort-Zahlungen werden im System gar nicht erfasst; sie hier aufzunehmen würde eine Datenbasis erfordern, die es nicht gibt (eigenes Feature "Kassenbuch") | 2026-08-22 |
 | Erinnerung manuell auslösen, kein automatisches Mahnwesen | Bei der Größe des Studios ist der persönliche Weg üblich; automatische Mahnstufen wären unangemessen und aufwendig | 2026-08-22 |
 | "Erledigt" ist eine reine Markierung, keine Buchung | Die App ist kein Buchhaltungssystem; der Haken dokumentiert nur, dass der Fall für den Betreiber abgeschlossen ist | 2026-08-22 |
+| Der Haken bekommt eine Art: „Bezahlt“ oder „Abgeschrieben“ | Nachgetragen zu PROJ-110. Eine reine Markierung genügte, solange niemand mit ihr rechnete. Der Finanzüberblick tut es: Ein bar bezahlter Posten ist Geldeingang, ein abgeschriebener ist keiner. Ohne die Unterscheidung hätte eine Abschreibung die Einnahmen erhöht | 2026-12-10 |
 | Erledigte Posten bleiben einsehbar und rücknehmbar | Fehlklicks passieren; ein unwiderruflicher Haken auf einer Geldforderung wäre riskant | 2026-08-22 |
 | Rücklastschrift-Gebühr wird erfasst und dem Kunden weiterverrechnet | Sie fällt real an und ist vom Kunden verursacht. Ohne sie zeigt die Kachel weniger, als tatsächlich fehlt | 2026-08-23 |
 | Standardwert in den Einstellungen, pro Posten überschreibbar | Der Betrag ist meist gleich, aber nicht immer — ein fester Wert wäre falsch, sobald die Bank einmal anders abrechnet, und jedes Mal tippen wäre unnötige Arbeit | 2026-08-23 |
@@ -110,7 +120,7 @@ Verwaltung → NEU: "Offene Posten"
 │   ├── Kunde | Rechnung | Rückgebucht am | seit X Tagen
 │   ├── Rechnungsbetrag | Gebühr (änderbar) | Summe
 │   ├── zuletzt erinnert am
-│   └── Aktionen: "Erinnerung senden" · "Erledigt"
+│   └── Aktionen: "Erinnerung senden" · "Bezahlt" · "Abgeschrieben" (bis PROJ-110: ein Knopf "Erledigt")
 ├── Umschalter: "auch erledigte anzeigen"
 └── Leerzustand: "Keine offenen Posten"
 

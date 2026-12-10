@@ -59,6 +59,9 @@ async function firstOpenInvoice() {
     .select("id, invoice_number, gross_amount")
     .not("bounced_at", "is", null)
     .is("settled_at", null)
+    // Ohne Sortierung ist die Zeile beliebig: Postgres gibt keine Reihenfolge
+    // zu, und zwei Durchgaenge muessen dieselbe Rechnung treffen.
+    .order("invoice_number")
     .limit(1)
     .single();
   return data!;
@@ -107,31 +110,58 @@ test.describe("PROJ-37: Offene Posten", () => {
     await expect(row).toContainText(erwarteteSumme);
   });
 
-  test("AC4: Ein erledigter Posten verschwindet aus der Liste und lässt sich wieder öffnen", async ({ page }) => {
-    const invoice = await firstOpenInvoice();
-    await login(page, ADMIN);
-    await page.goto("/admin/offene-posten");
-    await page.waitForLoadState("networkidle");
+  // PROJ-110 hat den einen Knopf „Erledigt“ in zwei geteilt: „Bezahlt“ und
+  // „Abgeschrieben“. Beide erledigen den Posten, aber sie bedeuten
+  // Verschiedenes — das eine ist Geld, das andere ein Verzicht, und der
+  // Finanzueberblick rechnet sie getrennt. Deshalb geht dieser Test beide Wege
+  // und prueft die Art, die am Posten landet, nicht nur den Haken.
+  for (const { knopf, art } of [
+    { knopf: "Bezahlt", art: "bezahlt" },
+    { knopf: "Abgeschrieben", art: "abgeschrieben" },
+  ] as const) {
+    test(`AC4: Ein über „${knopf}“ erledigter Posten verschwindet aus der Liste und lässt sich wieder öffnen`, async ({
+      page,
+    }) => {
+      const invoice = await firstOpenInvoice();
+      await login(page, ADMIN);
+      await page.goto("/admin/offene-posten");
+      await page.waitForLoadState("networkidle");
 
-    await page
-      .locator("tbody tr")
-      .filter({ hasText: invoice.invoice_number })
-      .getByRole("button", { name: "Erledigt" })
-      .click();
-    await page.waitForTimeout(2500);
-    await expect(page.locator("tbody tr").filter({ hasText: invoice.invoice_number })).toHaveCount(0);
+      await page
+        .locator("tbody tr")
+        .filter({ hasText: invoice.invoice_number })
+        .getByRole("button", { name: knopf })
+        .click();
+      await page.waitForTimeout(2500);
+      await expect(page.locator("tbody tr").filter({ hasText: invoice.invoice_number })).toHaveCount(0);
 
-    // Ein unwiderruflicher Haken auf einer Geldforderung wäre riskant.
-    await page.goto("/admin/offene-posten?erledigte=1");
-    await page.waitForLoadState("networkidle");
-    const erledigt = page.locator("tbody tr").filter({ hasText: invoice.invoice_number });
-    await expect(erledigt).toBeVisible();
-    await erledigt.getByRole("button", { name: "Wieder öffnen" }).click();
-    await page.waitForTimeout(2500);
+      const { data: nachher } = await service
+        .from("invoices")
+        .select("settled_at, settled_kind")
+        .eq("id", invoice.id)
+        .single();
+      expect(nachher!.settled_at).not.toBeNull();
+      expect(nachher!.settled_kind).toBe(art);
 
-    const { data } = await service.from("invoices").select("settled_at").eq("id", invoice.id).single();
-    expect(data!.settled_at).toBeNull();
-  });
+      // Ein unwiderruflicher Haken auf einer Geldforderung wäre riskant.
+      await page.goto("/admin/offene-posten?erledigte=1");
+      await page.waitForLoadState("networkidle");
+      const erledigt = page.locator("tbody tr").filter({ hasText: invoice.invoice_number });
+      await expect(erledigt).toBeVisible();
+      await erledigt.getByRole("button", { name: "Wieder öffnen" }).click();
+      await page.waitForTimeout(2500);
+
+      // Wieder offen heisst auch: ohne Art. Bliebe sie stehen, waere der Posten
+      // offen und zugleich als bezahlt verbucht.
+      const { data } = await service
+        .from("invoices")
+        .select("settled_at, settled_kind")
+        .eq("id", invoice.id)
+        .single();
+      expect(data!.settled_at).toBeNull();
+      expect(data!.settled_kind).toBeNull();
+    });
+  }
 
   test("AC5: Ohne offene Posten erscheint ein Leerzustand statt einer leeren Tabelle", async ({ page }) => {
     // Alle Posten kurzzeitig auf erledigt setzen — der Leerzustand ist sonst

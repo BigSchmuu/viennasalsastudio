@@ -61,7 +61,8 @@ test.describe("PROJ-32: Aktive-Kunden-Anzahl im Dashboard", () => {
     await page.goto("/admin");
     await page.waitForTimeout(1200);
 
-    await expect(page.getByText("Umsatz im Zeitraum")).toBeVisible();
+    // Seit PROJ-110 heisst die erste Kachel „Einnahmen im Zeitraum“.
+    await expect(page.getByText("Einnahmen im Zeitraum")).toBeVisible();
     await expect(page.getByText("Auslastung (aktuell)")).toBeVisible();
     await expect(page.getByText("Kündigungen im Zeitraum")).toBeVisible();
     await expect(page.getByText("Aktive Kunden")).toBeVisible();
