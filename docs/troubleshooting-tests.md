@@ -273,6 +273,23 @@ davon ein Fehler der Anwendung):
    (`toBeVisible`) und den freigegebenen Knopf (`toBeEnabled`) warten — und
    einen Abschnitt nur aufklappen, wenn `aria-expanded` nicht schon `true` ist.
 
+**Dasselbe wieder am 2026-12-11, PROJ-7.** Drei Tests rot auf Mobile Safari, nur
+im Lauf über sieben Suiten; einzeln grün, und mit der Nachbarsuite zusammen auch.
+Rot waren sie aus *einer* Ursache: Der Klick auf „Lauf erstellen" ging ins
+Leere — keine Fehlermeldung, kein Dialog, kein Lauf —, und die beiden Tests
+danach suchten den Lauf, den es deshalb nicht gab.
+
+Erkennbar an der Momentaufnahme: Formular ohne Alert, Knopf ruhig und **frei**,
+Feld gefüllt, URL unverändert. Ein Klick, der nichts auslöst und nichts meldet,
+ist fast immer ein Klick vor der Hydration.
+
+Das Mittel ist wieder Regel 5, und hier besonders sauber: Der Knopf ist
+`disabled={loading || !dueDate}` — frei wird er genau dann, wenn React den Wert
+des Feldes im Zustand hat. `await expect(knopf).toBeEnabled()` ist damit nicht
+nur eine längere Wartezeit, sondern der **Beleg**, dass der Handler hängt.
+Nützlich überall, wo ein Knopf von einem Zustand abhängt, den der Test selbst
+eingetippt hat.
+
 ## Einen Text im Produkt ändern
 
 Wird eine Beschriftung geändert, brechen die Tests, die den alten Wortlaut

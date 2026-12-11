@@ -99,6 +99,26 @@ async function login(page: Page, { email, password }: { email: string; password:
   if (page.url().endsWith("/mein-bereich")) await page.goto("/profil").catch(() => {});
 }
 
+/**
+ * „Lauf erstellen" klicken — aber erst, wenn der Knopf wirklich etwas tut.
+ *
+ * Der Knopf ist `disabled={loading || !dueDate}`: Er wird genau dann frei, wenn
+ * React den Wert des Datumsfeldes im Zustand hat. „Frei" ist damit der Beleg,
+ * dass die Hydration durch ist und der Klick einen Handler findet. Vorher stand
+ * hier nur ein `waitForTimeout(400)` nach dem Seitenaufruf.
+ *
+ * Am 2026-12-11 fielen im Vollauf drei Tests dieser Datei auf Mobile Safari aus
+ * dieser einen Ursache: Der Klick ging ins Leere — kein Fehler, kein Dialog,
+ * kein Lauf —, und die zwei Tests danach suchten den fehlenden Lauf vergeblich.
+ * Einzeln war alles gruen. Siehe docs/troubleshooting-tests.md, „Nur im Vollauf
+ * rot, einzeln gruen", Regel 5: auf Sicht warten, nicht auf Zeit.
+ */
+async function klickeLaufErstellen(page: Page) {
+  const knopf = page.getByRole("button", { name: "Lauf erstellen" });
+  await expect(knopf).toBeEnabled({ timeout: 15000 });
+  await knopf.click();
+}
+
 async function openCustomerDetail(page: Page, fullName: string) {
   await page.goto(CUSTOMER_EMPTY_ID_PATH);
   await page.waitForTimeout(400);
@@ -147,7 +167,7 @@ test.describe("PROJ-7: SEPA-Lastschriftmandate & Sammel-Einzug", () => {
       await page.goto("/admin/lastschriften");
       await page.waitForTimeout(400);
       await page.locator("#due-date").fill("2026-11-01");
-      await page.getByRole("button", { name: "Lauf erstellen" }).click();
+      await klickeLaufErstellen(page);
       await page.waitForTimeout(800);
       await expect(page.getByText("Keine Kunden für diesen Lauf gefunden")).toBeVisible();
       await expect(page).toHaveURL("/admin/lastschriften");
@@ -232,7 +252,7 @@ test.describe("PROJ-7: SEPA-Lastschriftmandate & Sammel-Einzug", () => {
     await page.goto("/admin/lastschriften");
     await page.waitForTimeout(400);
     await page.locator("#due-date").fill("2026-12-15");
-    await page.getByRole("button", { name: "Lauf erstellen" }).click();
+    await klickeLaufErstellen(page);
     await page.waitForURL("**/admin/lastschriften/*", { timeout: 10000 });
     await page.waitForTimeout(600);
 
@@ -250,7 +270,7 @@ test.describe("PROJ-7: SEPA-Lastschriftmandate & Sammel-Einzug", () => {
     await page.goto("/admin/lastschriften");
     await page.waitForTimeout(400);
     await page.locator("#due-date").fill("2026-12-15");
-    await page.getByRole("button", { name: "Lauf erstellen" }).click();
+    await klickeLaufErstellen(page);
     await page.waitForTimeout(800);
     await expect(page.getByText(/Bereits ein Lauf für dieses Datum/)).toBeVisible();
   });
