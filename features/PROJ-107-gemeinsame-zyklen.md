@@ -2,7 +2,7 @@
 
 ## Status: Deployed
 **Created:** 2026-11-17
-**Last Updated:** 2026-12-11 (in Produktion, Stufe 2 vollständig; Stufe 3 gebaut und in der Testdatenbank geprüft, Produktion offen)
+**Last Updated:** 2026-12-11 (in Produktion: Stufe 1, 2 und 3 — Stufe 3 mit Marke `v1.107.1-PROJ-107`)
 
 ## Dependencies
 - Requires: PROJ-7 (SEPA-Lastschrift) — der Lauf, der künftig am Zyklus hängt
@@ -875,7 +875,74 @@ Kündigungsfenster um.
 **Auslieferbar.** Kein Fehler der Schwere Kritisch oder Hoch offen, keine
 Migration auszuspielen.
 
-## Deployment (2026-12-11)
+## Deployment — Stufe 3 (2026-12-11)
+
+| | |
+|---|---|
+| Stand | `3588a9f` (mit `18a7655` und `9215449`) |
+| Deploy | `dpl_HB9tChsRciTDmZoCVtMxXuqVYe29` |
+| Zeitpunkt | 2026-12-11, 20:45 Wiener Zeit |
+| Bauzeit | 1 Minute |
+| Adresse | https://app.viennasalsastudio.at |
+| Marke | `v1.107.1-PROJ-107` |
+
+Echter Git-Deploy: `app.viennasalsastudio.at` **und**
+`viennasalsastudio-git-main-vienna-salsa-studio.vercel.app` zeigen auf diesen
+Deploy.
+
+**Die Migration lief zuerst.** `20261211170000_proj107_kuendigung_immer_am_zyklus.sql`
+hat der Betreiber im SQL-Editor eingespielt — erst in die Testdatenbank, dort
+geprüft, dann in die Produktion, und danach kam der Push. Umgekehrt hätte die
+neue Oberfläche auf eine Funktion gezeigt, die den fortgerechneten Zyklus nicht
+kennt.
+
+**Was sie am Tag des Einspielens bewirkt: nichts Sichtbares.** Der 11.12.2026
+liegt im ersten echten Zyklus (30.11.2026–10.01.2027), also antwortet die
+Funktion wie bisher über den eingetragenen Zyklus. Der neue Weg greift erst,
+wenn für einen Tag kein Zyklus eingetragen ist — frühestens nach dem
+10.01.2027. Das ist gewollt: Die Änderung greift genau dort, wo bisher still
+falsch gerechnet wurde.
+
+### Nachgesehen in Produktion
+
+| Adresse | Ergebnis |
+|---|---|
+| `/` | 200 |
+| `/profil` | 307 nach `/login?redirect=%2Fprofil` |
+| `/admin` | 307 nach `/login?redirect=/admin` |
+| `/admin/zyklen` | 307 nach `/login?redirect=/admin` |
+| `/admin/lastschriften` | 307 nach `/login?redirect=/admin` |
+
+Was diese Prüfung **nicht** zeigt: Ein 307 belegt, dass die Seite existiert und
+die Anmeldung verlangt — nicht, dass der Vorlauf-Hinweis und die Ferien an der
+Zeile richtig erscheinen. Das ist angemeldet zu sehen.
+
+### Der eine Handgriff zum Nachsehen
+
+1. **Das Dashboard** (`/admin`): Steht dort kein Hinweis, ist alles in Ordnung —
+   der nächste Zyklus ist weit genug entfernt. Erscheint einer, nennt er das
+   Datum und führt zur Zyklen-Seite. Am 11.12.2026 ist zu erwarten, dass **kein**
+   Hinweis erscheint, solange der Zyklus bis zum 10.01.2027 eingetragen ist: Das
+   sind 30 Tage Vorlauf, zwei mehr als die Schwelle. Ab dem 14.12.2026 wird er
+   erscheinen.
+2. **`/admin/zyklen`**: Unter dem Zeitraum einer Zeile stehen jetzt die
+   Schließungen, die hineinfallen — beim ersten Zyklus die Weihnachtspause, die
+   seine 42 Tage erklärt. An einer Zeile ohne Schließung steht nichts.
+
+### Zurücknehmen
+
+Zweierlei, und in dieser Reihenfolge nur, wenn beides nötig ist:
+
+1. **Die Oberfläche**: Vercel → Deployments → den vorigen (`q9ren7ytb`) →
+   „Promote to Production". Der Vorlauf-Hinweis und die Ferien-Anzeige
+   verschwinden damit; die Kündigungsrechnung bleibt die neue.
+2. **Die Funktion**: den Block `abo_kuendigungsfenster_intern` aus
+   `20261208120000_proj109_barzahler_gemeinsame_zyklen.sql` (samt `comment` und
+   `revoke`) noch einmal ausführen. Dann gilt in einer Lücke wieder die alte
+   Rechnung am einzelnen Abo. Daten gehen dabei nicht verloren — es ist eine
+   Funktion, keine Tabelle.
+
+## Deployment — Stufe 2 (2026-12-11)
 
 | | |
 |---|---|
@@ -924,6 +991,12 @@ Zwei Stellen, beide angemeldet, beide ohne Risiko:
    „Dieser Zyklus läuft bis …“ statt eines Stichtags, **sobald ein Zyklus für
    heute eingetragen ist**. Ist keiner eingetragen, bleibt die Fristzeile aus
    PROJ-96 stehen; das ist der Rückfallweg und richtig so.
+
+   **Berichtigt am selben Tag durch Stufe 3:** Dieser Satz gilt nur noch im
+   Kaltstart, also wenn überhaupt kein Zyklus eingetragen ist, der vor heute
+   endet. In einer Lücke zwischen zwei Zyklen wird der Rhythmus jetzt
+   fortgerechnet, und das Profil nennt dann dasselbe wie mit eingetragenem
+   Zyklus — keine Frist, Ende des laufenden Zeitraums.
 
 ### Zurücknehmen
 
