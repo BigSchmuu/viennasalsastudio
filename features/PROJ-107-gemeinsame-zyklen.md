@@ -1,8 +1,8 @@
 # PROJ-107: Ein gemeinsamer Zahlungszyklus für alle, eingetragen statt gerechnet
 
-## Status: Approved
+## Status: Deployed
 **Created:** 2026-11-17
-**Last Updated:** 2026-12-11 (Stufe 2 vollständig: die sieben offenen Bedingungen haben Belege)
+**Last Updated:** 2026-12-11 (in Produktion, Stufe 2 vollständig)
 
 ## Dependencies
 - Requires: PROJ-7 (SEPA-Lastschrift) — der Lauf, der künftig am Zyklus hängt
@@ -717,5 +717,58 @@ Kündigungsfenster um.
 **Auslieferbar.** Kein Fehler der Schwere Kritisch oder Hoch offen, keine
 Migration auszuspielen.
 
-## Deployment
-_To be added by /deploy_
+## Deployment (2026-12-11)
+
+| | |
+|---|---|
+| Stand | `cfc1456` (mit `434367f` und `c933f84`) |
+| Deploy | `dpl_QCmyszduSjbzFx6oAYRzNVASBqQu` |
+| Zeitpunkt | 2026-12-11, 13:49 Wiener Zeit |
+| Bauzeit | 59 Sekunden |
+| Adresse | https://app.viennasalsastudio.at |
+| Marke | `v1.107.0-PROJ-107` |
+
+Echter Git-Deploy, nicht von Hand hochgeschoben: Sowohl
+`app.viennasalsastudio.at` als auch
+`viennasalsastudio-git-main-vienna-salsa-studio.vercel.app` zeigen auf diesen
+Deploy.
+
+**Keine Migration auszuspielen.** Das war bei diesem Teil die wichtigste
+Feststellung: `abo_kuendigungsfenster_intern` liefert auf dem Zyklusweg seit dem
+2026-11-17 schon `frist = zyklusschluss` und `frist_abgelaufen = false`. „Keine
+Frist“ stand also bereits in der Datenbank; gefehlt hat nur, dass die
+Oberfläche es sagt.
+
+### Nachgesehen in Produktion
+
+| Adresse | Ergebnis |
+|---|---|
+| `/` | 200 |
+| `/profil` | 307 nach `/login?redirect=%2Fprofil` |
+| `/de/profil` | 307 nach `/profil` |
+| `/admin/buchungen` | 307 nach `/login?redirect=/admin` |
+| `/admin/lastschriften` | 307 nach `/login?redirect=/admin` |
+| `/admin/zyklen` | 307 nach `/login?redirect=/admin` |
+
+Was diese Prüfung **nicht** zeigt: Ein 307 belegt, dass die Seite existiert und
+die Anmeldung verlangt — nicht, dass der neue Satz im Profil oder die Wahl im
+Buchungsdialog richtig erscheinen. Das ist angemeldet zu sehen und steht unten
+als der eine Handgriff für den Betreiber.
+
+### Der eine Handgriff zum Nachsehen
+
+Zwei Stellen, beide angemeldet, beide ohne Risiko:
+
+1. **`/admin/buchungen`**, bei einer offenen regulären Buchung auf
+   „Bestätigen“ — unter dem Preis steht jetzt „Beitrag ab“ mit dem laufenden
+   Zyklus als Vorgabe. Der Dialog lässt sich schliessen, ohne etwas zu ändern.
+2. **Das eigene Profil**, Klappe „Mein Abo“ — an einem aktiven Abo steht jetzt
+   „Dieser Zyklus läuft bis …“ statt eines Stichtags, **sobald ein Zyklus für
+   heute eingetragen ist**. Ist keiner eingetragen, bleibt die Fristzeile aus
+   PROJ-96 stehen; das ist der Rückfallweg und richtig so.
+
+### Zurücknehmen
+
+Über die Vercel-Oberfläche: Deployments → den vorigen (`cpfmykt8x`) →
+„Promote to Production“. Datenbankseitig ist nichts zurückzunehmen — diese
+Auslieferung hat kein Schema geändert.
