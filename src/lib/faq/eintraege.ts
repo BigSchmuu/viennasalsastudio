@@ -71,15 +71,15 @@ export const FAQ: FaqGruppe[] = [
       {
         frage: { de: "Kann ich mein Abo pausieren?", en: "Can I pause my membership?" },
         antwort: {
-          de: "Ja, selbst in deinem Profil. Entscheidend ist der Sonntag der letzten Kurswoche: Bis dahin gilt die Pause ab dem Ende des laufenden Zyklus, danach ab dem Ende des nächsten — der angefangene ist bereits eingeplant. Welches Datum für dich gilt, steht an deinem Abo, bevor du bestätigst. Bis es wirksam wird, kannst du die Pause mit einem Klick zurücknehmen.",
-          en: "Yes, yourself in your profile. What counts is the Sunday of the last class week: up to that day the pause takes effect at the end of the current cycle, after it at the end of the next one — the cycle already running is planned for. The date that applies to you is shown at your membership before you confirm. You can undo the pause with one click until it takes effect.",
+          de: "Ja, selbst in deinem Profil. Du kannst bis zum letzten Tag des laufenden Zyklus pausieren — bei uns ist das der Sonntag der letzten Kurswoche. Die Pause gilt dann ab dem Ende dieses Zyklus: Der angefangene ist bereits eingeplant und läuft noch zu Ende. Welches Datum für dich gilt, steht an deinem Abo, bevor du bestätigst. Bis es wirksam wird, kannst du die Pause mit einem Klick zurücknehmen.",
+          en: "Yes, yourself in your profile. You can pause up to the last day of the current cycle — for us that is the Sunday of the last class week. The pause then takes effect at the end of that cycle: the one already running is planned for and runs to its end. The date that applies to you is shown at your membership before you confirm. You can undo the pause with one click until it takes effect.",
         },
       },
       {
         frage: { de: "Wie kündige ich?", en: "How do I cancel?" },
         antwort: {
-          de: "Genauso: in deinem Profil beim jeweiligen Kurs. Für die Kündigung gilt dieselbe Frist wie für die Pause — der Sonntag der letzten Kurswoche. Das Datum, zu dem sie wirksam wird, steht an deinem Abo und lässt sich bis dahin zurücknehmen. Du musst uns dafür nicht schreiben.",
-          en: "The same way: in your profile, at the course in question. Cancelling follows the same deadline as pausing — the Sunday of the last class week. The date it takes effect is shown at your membership, and it can be undone until then. There is no need to write to us.",
+          de: "Genauso: in deinem Profil beim jeweiligen Kurs. Es gilt dasselbe wie für die Pause — eine Kündigung bis zum letzten Tag des laufenden Zyklus wirkt zum Ende dieses Zyklus. Das Datum steht an deinem Abo und lässt sich bis dahin zurücknehmen. Du musst uns dafür nicht schreiben.",
+          en: "The same way: in your profile, at the course in question. The same applies as for pausing — a cancellation up to the last day of the current cycle takes effect at the end of that cycle. The date is shown at your membership and can be undone until then. There is no need to write to us.",
         },
       },
       {

@@ -54,4 +54,32 @@ describe("PROJ-66: Die häufigen Fragen", () => {
       expect(text, sprache).toContain("+43 678 7826067");
     }
   });
+
+  it("macht das Zyklusende massgeblich, nicht den Wochentag", () => {
+    // 2026-12-11, PROJ-107 Stufe 3: Die Kuendigung wird immer ueber den
+    // eingetragenen Zyklus beantwortet. Bei uns ist dessen letzter Tag der Sonntag
+    // der letzten Kurswoche — dasselbe Datum, aber eine Gewohnheit des Betriebs und
+    // keine Regel der Datenbank: billing_cycles kennt keine Wochentags-Bedingung.
+    // Stuende der Sonntag allein im Text, waere die Auskunft falsch, sobald ein
+    // Zyklus einmal anders endet.
+    for (const frage of ["Kann ich mein Abo pausieren?", "Wie kündige ich?"]) {
+      const eintrag = FAQ.flatMap((g) => g.eintraege).find((e) => e.frage.de === frage);
+      expect(eintrag, frage).toBeDefined();
+      expect(eintrag!.antwort.de, `${frage} (de)`).toContain("letzten Tag des laufenden Zyklus");
+      expect(eintrag!.antwort.en, `${frage} (en)`).toContain("last day of the current cycle");
+    }
+  });
+
+  it("nennt beim Pausieren und Kündigen weder eine Frist noch eine zweite Lesart", () => {
+    // "Frist" war das letzte Fristwort im Kundentext, und "danach ab dem Ende des
+    // naechsten" liess zwei Datumsangaben vier Wochen und 65 Euro auseinander zu.
+    for (const frage of ["Kann ich mein Abo pausieren?", "Wie kündige ich?"]) {
+      const eintrag = FAQ.flatMap((g) => g.eintraege).find((e) => e.frage.de === frage);
+      expect(eintrag, frage).toBeDefined();
+      expect(eintrag!.antwort.de, `${frage} (de)`).not.toContain("Frist");
+      expect(eintrag!.antwort.de, `${frage} (de)`).not.toContain("ab dem Ende des nächsten");
+      expect(eintrag!.antwort.en, `${frage} (en)`).not.toContain("deadline");
+      expect(eintrag!.antwort.en, `${frage} (en)`).not.toContain("at the end of the next one");
+    }
+  });
 });

@@ -273,6 +273,7 @@ einzelnen Abos zurückzufallen.
 | Das Kündigungsdatum kommt immer vom gemeinsamen Zyklus | Betreiberentscheidung 2026-12-11. Der alte Rückfallweg rechnete am Beitrittstag des **einzelnen** Abos — zwei Kunden, zwei Daten, genau das, was dieses Vorhaben abgeschafft hat. Er griff still, sobald für heute kein Zyklus eingetragen war | 2026-12-11 |
 | In einer Lücke wird fortgerechnet, nicht abgewiesen | Zur Wahl standen auch „ehrlich ablehnen" (dann kann in einer Lücke niemand kündigen — über einen Sommer hinweg hart und rechtlich heikel) und „Ende des letzten eingetragenen Zyklus" (dann kostet ein Tag Verzug einen ganzen Beitrag). Fortrechnen blockiert niemanden und verschenkt keinen Zyklus | 2026-12-11 |
 | Ferien auf der Zyklen-Seite, als Anzeige ohne Bearbeitung | Wer ein Zyklusende verschiebt, tut es wegen einer Schließung — die stand bisher auf einer anderen Seite. Bearbeiten bleibt in der Ferien-Verwaltung, damit es nicht zwei Orte für dieselbe Änderung gibt | 2026-12-11 |
+| Der Kundentext nennt den Zyklus, den Sonntag nur zur Orientierung | Betreiberentscheidung 2026-12-11 („Weg 2, Satz entkoppeln“). Der Sonntag der letzten Kurswoche **ist** bei uns der letzte Tag des Zyklus — beide Regeln ergeben dasselbe Datum, der Hinweis stimmt also. Er stimmt aber aus Gewohnheit: `billing_cycles` kennt keine Wochentags-Bedingung. Maßgeblich im Text ist jetzt das Zyklusende, der Sonntag steht daneben als das vertraute Datum | 2026-12-11 |
 
 ### Technical Decisions
 
@@ -382,6 +383,54 @@ Grenze, die nur einen SQLSTATE zeigt, hilft im Betrieb nicht.
 **Eingespielt:** Test am 2026-11-18, Produktion am 2026-11-19. Die Migration
 nennt vorhandene Zeilen außerhalb der Grenze beim Namen und bricht ab, statt
 halb durchzulaufen.
+
+## Nachtrag: die häufigen Fragen folgen dem Zyklus (2026-12-11)
+
+Nach der Auslieferung von Stufe 3 blieb eine Stelle zurück, die noch die Sprache von PROJ-96
+sprach: die öffentlichen häufigen Fragen. Dort stand „Entscheidend ist der Sonntag der letzten
+Kurswoche" und „Für die Kündigung gilt dieselbe **Frist** wie für die Pause".
+
+**Was zuerst falsch eingeschätzt wurde.** Der erste Befund lautete, der Satz benachteilige Kunden.
+Das war nicht richtig, und der Betreiber hat widersprochen: Der Sonntag der letzten Kurswoche ist
+bei uns immer der letzte Tag des Zyklus. Alte und neue Regel ergeben damit dasselbe Datum, die
+Auskunft war nie falsch.
+
+**Was blieb.** Drei kleinere Punkte, die den Satz trotzdem entkoppeln lassen:
+
+1. Der Satz ist wahr wegen einer Gewohnheit des Betriebs, nicht wegen einer Regel der Datenbank —
+   `billing_cycles` prüft Länge (28–84 Tage) und Überschneidung, aber keinen Wochentag. Endet ein
+   Zyklus einmal an einem Mittwoch, weil eine Schließung ihn verschoben hat, ist die Auskunft falsch,
+   ohne dass irgendwo etwas rot wird.
+2. „Frist" war das letzte Fristwort im Kundentext — Stufe 3 hat den Begriff überall sonst gestrichen.
+3. „Bis dahin gilt die Pause ab dem Ende des laufenden Zyklus, **danach ab dem Ende des nächsten**"
+   ließ zwei Lesarten zu, die vier Wochen und 65 € auseinanderliegen.
+
+**Entschieden:** Satz entkoppeln (Betreiber, „Weg 2"). Maßgeblich ist der letzte Tag des laufenden
+Zyklus, der Sonntag bleibt als Orientierung daneben stehen, die zweite Lesart fällt weg.
+
+**Geändert** in `src/lib/faq/eintraege.ts`, vier Textstellen (zwei Fragen × zwei Sprachen):
+
+| Frage | vorher | jetzt |
+|---|---|---|
+| Kann ich mein Abo pausieren? | „Entscheidend ist der Sonntag der letzten Kurswoche: Bis dahin … danach ab dem Ende des nächsten" | „Du kannst bis zum letzten Tag des laufenden Zyklus pausieren — bei uns ist das der Sonntag der letzten Kurswoche. Die Pause gilt dann ab dem Ende dieses Zyklus" |
+| Wie kündige ich? | „Für die Kündigung gilt dieselbe Frist wie für die Pause — der Sonntag der letzten Kurswoche" | „Es gilt dasselbe wie für die Pause — eine Kündigung bis zum letzten Tag des laufenden Zyklus wirkt zum Ende dieses Zyklus" |
+
+Die englischen Fassungen entsprechend („up to the last day of the current cycle" statt „the Sunday
+of the last class week" als maßgeblicher Satz, ohne „deadline").
+
+**Festgehalten** in `src/lib/faq/eintraege.test.ts`, zwei neue Prüfungen (5 → 7): beide Antworten
+müssen „letzten Tag des laufenden Zyklus" / „last day of the current cycle" enthalten, und keine
+von ihnen darf „Frist", „ab dem Ende des nächsten", „deadline" oder „at the end of the next one"
+wieder einführen. Ohne diese Prüfungen wäre der Rückfall lautlos: Kein bestehender Test sah die
+Formulierung an, die E2E-Prüfungen aus PROJ-66 prüfen Erreichbarkeit und Zweisprachigkeit.
+
+**Geprüft:** `npx vitest run src/lib/faq` 7/7 · `npx tsc --noEmit` sauber · `npm run lint` sauber ·
+`npx playwright test tests/PROJ-66-faq.spec.ts` 14/14 (37,7 s, beide Browser).
+
+**Nicht geändert:** die Rechtstexte unter `src/components/legal/` — dort steht keine
+Sonntags- oder Fristregel.
+
+---
 
 ## Umsetzung — Stufe 3, zweiter Teil: der Vorlauf und die Ferien (2026-12-11)
 
