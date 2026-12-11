@@ -2,7 +2,7 @@
 
 ## Status: Deployed
 **Created:** 2026-11-17
-**Last Updated:** 2026-12-11 (in Produktion, Stufe 2 vollständig; Stufe 3 entschieden, noch nicht gebaut)
+**Last Updated:** 2026-12-11 (in Produktion, Stufe 2 vollständig; Stufe 3 entschieden, erster Teil gebaut)
 
 ## Dependencies
 - Requires: PROJ-7 (SEPA-Lastschrift) — der Lauf, der künftig am Zyklus hängt
@@ -153,6 +153,18 @@ muss — und warum er es so einträgt.
 - [ ] Angenommen für einen Zyklus ist keine Schließung eingetragen, wenn der Betreiber die Zyklen-Seite öffnet, dann steht an der Zeile nichts dazu — kein leerer Platzhalter
 - [ ] Angenommen die Ferien stehen auf der Zyklen-Seite, wenn der Betreiber sie dort anklickt, dann ändert sich nichts — die Anzeige ist Lesehilfe, bearbeitet wird weiterhin in der Ferien-Verwaltung
 
+Dazu der dritte Punkt, entschieden am 2026-12-11: **Das Kündigungsdatum kommt
+immer vom gemeinsamen Zyklus.** Liegt heute in keinem eingetragenen Zyklus, wird
+der Rhythmus fortgerechnet, statt auf die alte Rechnung am Beitrittstag des
+einzelnen Abos zurückzufallen.
+
+- [ ] Angenommen für heute ist kein Zyklus eingetragen und der letzte endete vor zehn Tagen, wenn das Kündigungsfenster gelesen wird, dann ist der Schluss der 28. Tag nach jenem Ende und es gibt keine Frist — DB-Test
+- [ ] Angenommen der letzte eingetragene Zyklus endete vor vierzig Tagen, wenn das Fenster gelesen wird, dann wird so lange fortgerechnet, bis der Schluss heute oder später liegt — DB-Test (ein Schritt reicht hier nicht)
+- [ ] Angenommen drei Abos mit drei verschiedenen Beitrittstagen auf zwei Konten, wenn in einer Lücke gekündigt wird, dann nennt das Fenster für alle dasselbe Datum — DB-Test, der Kern der Entscheidung
+- [ ] Angenommen der nächste Zyklus ist eingetragen und beginnt in fünf Tagen, wenn fortgerechnet wird, dann endet der fortgerechnete Zeitraum am Tag davor und wirksam ist der erste Tag des neuen Zyklus — DB-Test
+- [ ] Angenommen ein Kunde kündigt in einer Lücke, wenn er bestätigt, dann steht das fortgerechnete Datum am Abo — DB-Test; ein leeres Feld wäre der schlimmste Ausgang, weil der Lauf dann weiter einzöge
+- [ ] Angenommen überhaupt kein Zyklus ist eingetragen, der vor heute endet, wenn das Fenster gelesen wird, dann gilt weiterhin die Rechnung aus PROJ-96 — DB-Test (Kaltstart)
+
 ## Edge Cases
 
 1. **Zwei Läufe im selben Zyklus** — der zweite nimmt nur, was fehlt. Das ist der
@@ -211,12 +223,14 @@ muss — und warum er es so einträgt.
       Vorgeschlagen war eine Woche vorher. → **Entschieden: keine Frist. Eine Kündigung bis
       zum letzten Tag des Zyklus wirkt zum Ende dieses Zyklus.** Der Fristbegriff aus
       PROJ-96 entfällt damit ganz (2026-11-17).
-- [ ] Soll `abo_kuendigungsfenster` selbst sagen, welchen Weg es ging? Heute leitet
-      `ausEingetragenemZyklus` das aus den vier Feldern ab — deckungsgleich, aber eine
-      Abhängigkeit von zwei SQL-Zweigen. Vorschlag: eine fünfte Spalte `aus_zyklus boolean`
-      in der Funktion, dann ist die Ableitung eine Zeile kürzer und kann nicht driften. Aufgekommen
-      am 2026-12-11, weil der Vorgänger — die Zyklustabelle direkt zu fragen — für Kunden
-      an der Leseregel scheiterte und still nichts lieferte.
+- [x] Soll `abo_kuendigungsfenster` selbst sagen, welchen Weg es ging? Vorgeschlagen war eine
+      fünfte Spalte `aus_zyklus boolean`, damit die Ableitung aus den vier Feldern entfällt.
+      → **Erledigt durch die Entscheidung desselben Tages: nicht nötig.** Die Frage entstand,
+      weil dieselben vier Felder in der Produktion zwei verschiedene Dinge bedeuten konnten.
+      Seit die Antwort immer vom gemeinsamen Zyklus kommt, bedeutet der zweite Weg nur noch
+      „Kaltstart", und den kann die Produktion ab dem 11.01.2027 nicht mehr erreichen. Die
+      Ableitung (`amGemeinsamenZyklus`) bleibt, trennt jetzt Zyklus von Kaltstart und ist
+      geprüft; eine Migration dafür wäre ihren Preis nicht wert (2026-12-11).
 - [ ] `src/lib/supabase/types.ts` ist für `billing_cycles` und `cycle_id` **von Hand**
       ergänzt, weil der MCP-Zugang zum Neugenerieren die ganze Sitzung abgewiesen wurde. Beim
       nächsten echten Generieren prüfen, insbesondere ob der Verweis vom Lauf auf den Zyklus
@@ -256,6 +270,8 @@ muss — und warum er es so einträgt.
 | Datumsschreibweise der Auslassgründe angeglichen, zweistellig mit Jahr | In derselben Zeile stand „am 6.3.2034", in der Tabelle daneben „06.03.2034". Zwei Schreibweisen für dasselbe Datum sind bei Geld keine Kleinigkeit | 2026-11-17 |
 | Die Rechnung nennt den Leistungszeitraum | Heute steht in der Position nur der Aboname. Bei einem Mitgliedsbeitrag ist der Zeitraum die Angabe, auf die es ankommt | 2026-11-17 |
 | Hinweis, sobald der letzte eingetragene Zyklus näher als vier Wochen rückt | Zyklen werden von Hand eingetragen. Fehlt der nächste, fällt das erst auf, wenn ein Lauf ihn braucht — und dann greift der Vier-Wochen-Rückfallweg, mit Hinweis im Lauf, aber nach der Entscheidung. Vier Wochen Vorlauf sind die Länge eines Zyklus: genug Zeit, um die Schließungen nachzusehen, bevor das Datum gebraucht wird | 2026-12-11 |
+| Das Kündigungsdatum kommt immer vom gemeinsamen Zyklus | Betreiberentscheidung 2026-12-11. Der alte Rückfallweg rechnete am Beitrittstag des **einzelnen** Abos — zwei Kunden, zwei Daten, genau das, was dieses Vorhaben abgeschafft hat. Er griff still, sobald für heute kein Zyklus eingetragen war | 2026-12-11 |
+| In einer Lücke wird fortgerechnet, nicht abgewiesen | Zur Wahl standen auch „ehrlich ablehnen" (dann kann in einer Lücke niemand kündigen — über einen Sommer hinweg hart und rechtlich heikel) und „Ende des letzten eingetragenen Zyklus" (dann kostet ein Tag Verzug einen ganzen Beitrag). Fortrechnen blockiert niemanden und verschenkt keinen Zyklus | 2026-12-11 |
 | Ferien auf der Zyklen-Seite, als Anzeige ohne Bearbeitung | Wer ein Zyklusende verschiebt, tut es wegen einer Schließung — die stand bisher auf einer anderen Seite. Bearbeiten bleibt in der Ferien-Verwaltung, damit es nicht zwei Orte für dieselbe Änderung gibt | 2026-12-11 |
 
 ### Technical Decisions
@@ -273,6 +289,9 @@ muss — und warum er es so einträgt.
 | Eigene Seite „Zyklen", Vorschau auf der Lastschriften-Seite; Lauf anlegen über Zyklus-Auswahl mit vorbelegtem, änderbarem Fälligkeitstag | Betreiberentscheidung 2026-11-17: Der Zyklus trägt auch Fristen und Preisankündigungen, gehört also nicht unter „Lastschriften"; der Fälligkeitstag ist ein Bankdatum und muss um einen Tag verschiebbar bleiben | 2026-11-17 |
 | Keine neuen Fremdpakete | Liste, Formular und Auswahl entstehen aus vorhandenen Bausteinen; Vorbild ist die Ferien-Verwaltung | 2026-11-17 |
 | Das Profil leitet „mit Zyklus“ aus dem Kündigungsfenster ab, statt die Zyklustabelle zu fragen | Die direkte Abfrage konnte nie funktionieren: Auf `billing_cycles` liest nur die Verwaltung, und das ist Absicht. Für Kunden kam eine leere Antwort **ohne Fehler** — die Seite fiel still auf den Fristsatz zurück. Die Ableitung steht an einer Stelle, ist geprüft und unterscheidet alle drei Zweige eindeutig; der naheliegende Vergleich `frist === zyklusschluss` läge an jedem siebten Datum daneben | 2026-12-11 |
+| Fortgerechnet wird in Schritten von 28 Tagen, nicht in vier Unterrichtswochen | Die Ferienarithmetik ist der Grund, aus dem dieses Vorhaben entstand: Sie stand zweimal im Projekt, und niemand sah ihr Ergebnis. Ein fortgerechneter Zyklus soll sie nicht wieder einführen. 28 Tage sind außerdem die eigene Definition des Projekts — „vier Kurswochen sind 28 Tage und damit der kürzeste wirkliche Zyklus" (Längengrenze aus 20261118190000) | 2026-12-11 |
+| Der fortgerechnete Schluss wird am nächsten eingetragenen Zyklus gedeckelt | Ohne die Grenze geht der häufigste Verzugsfall schief: letzter Zyklus bis 10.01., nächster eingetragen ab 18.01., Kündigung am 11.01. Fortgerechnet wäre der Schluss der 07.02. — mitten im eingetragenen Zyklus. Der Lauf zum 18.01. würde den Kunden noch einziehen (`pending_effective_date <= faelligkeitsdatum` gilt nicht) und ihn danach mitten im bezahlten Zeitraum beenden | 2026-12-11 |
+| Der Kaltstart behält die Rechnung aus PROJ-96 | Ist überhaupt kein Zyklus eingetragen, der vor heute endet, gibt es nichts zum Fortrechnen — und abzuweisen wurde verworfen. In der Produktion ist dieser Zweig ab dem 11.01.2027 unerreichbar, weil der erste echte Zyklus dann für immer in der Vergangenheit liegt; erreichbar bleibt er für eine frische Datenbank und für die Testdatenbank, wo die Prüfungen aus PROJ-96 weiter gegen ihn rechnen | 2026-12-11 |
 | Die Wahl des Zyklus beim Bestätigen setzt `cycle_anchor_date`, keine neue Spalte | Der Anker ist ohnehin das Beitrittsdatum; „Beitrag ab dem nächsten Zyklus“ ist genau ein späterer Beitritt. Eine eigene Spalte wäre eine zweite Wahrheit über dieselbe Sache | 2026-12-11 |
 
 ---
@@ -363,6 +382,61 @@ Grenze, die nur einen SQLSTATE zeigt, hilft im Betrieb nicht.
 **Eingespielt:** Test am 2026-11-18, Produktion am 2026-11-19. Die Migration
 nennt vorhandene Zeilen außerhalb der Grenze beim Namen und bricht ab, statt
 halb durchzulaufen.
+
+## Umsetzung — Stufe 3, erster Teil: die Kündigung hängt immer am Zyklus (2026-12-11)
+
+**Noch nicht eingespielt und noch nicht geprüft.** Die Migration muss der
+Betreiber in den SQL-Editor einspielen, erst in die Testdatenbank; die
+Datenbanktests laufen danach. Bis dahin steht hier, was gebaut ist, und nicht,
+dass es geht.
+
+Was sich ändert, ist ein einziger Zweig in einer einzigen Funktion — und mit ihm
+das Versprechen, das PROJ-107 gegeben hat. Bis heute hatte
+`abo_kuendigungsfenster_intern` hinter dem Zyklus-Zweig noch die Rechnung aus
+PROJ-96: letzter Einzug **dieses einen Abos**, sonst sein Beitrittstag, plus vier
+Unterrichtswochen, Frist am Sonntag davor. Zwei Kunden bekamen dort zwei
+verschiedene Daten, und der Weg griff still, sobald für heute kein Zyklus
+eingetragen war.
+
+| Teil | Wo |
+|---|---|
+| Drei Wege statt zwei: eingetragen, fortgerechnet, Kaltstart | `supabase/migrations/20261211170000_proj107_kuendigung_immer_am_zyklus.sql` |
+| Ableitung umbenannt: `ausEingetragenemZyklus` → `amGemeinsamenZyklus` | `src/lib/subscriptions/kuendigungsfenster.ts`, Aufruf in `src/app/[locale]/(site)/profil/page.tsx` |
+| Einheitentests, jetzt mit fortgerechnetem und gedeckeltem Fall | `src/lib/subscriptions/kuendigungsfenster.test.ts` (5 → 7) |
+| Datenbanktests für die Lücke | `tests/PROJ-107-kuendigung-am-zyklus-db.test.ts` (+5) |
+| Voraussetzung von PROJ-96 ausdrücklich geprüft | `tests/PROJ-96-kuendigungsfrist-db.test.ts` (`beforeAll`) |
+
+**Die Lücke rechnet weiter, sie weist nicht ab.** Vom letzten eingetragenen
+Zyklus in Schritten von 28 Tagen, bis heute abgedeckt ist. Für alle Kunden
+dasselbe Datum, keine Frist, wirksam am Tag danach — in der Antwort nicht von
+einem eingetragenen Zyklus zu unterscheiden, und das ist Absicht: Es **ist**
+derselbe Fall.
+
+**Die Obergrenze ist keine Zierde.** Der fortgerechnete Schluss wird auf den Tag
+vor dem nächsten eingetragenen Zyklus begrenzt. Ohne sie ginge gerade der
+häufigste Verzugsfall schief — die Begründung steht in der Entscheidungstabelle
+und als Fall in den Datenbanktests.
+
+**Die Umbenennung ist kein Geschmack.** `ausEingetragenemZyklus` wäre jetzt
+falsch: Der fortgerechnete Zyklus ist gerade **nicht** eingetragen, ergibt aber
+dieselbe Antwort und denselben Satz. `amGemeinsamenZyklus` trifft beide Wege und
+trennt sie vom Kaltstart — und genau daran hängt der Satz im Profil.
+
+**Warum die Prüfung in PROJ-96 dazugehört.** Jene Datei prüft die alte Rechnung
+und setzt damit den Kaltstart voraus. Diese Voraussetzung war bisher nur ein Satz
+im Kommentar; jetzt bricht `beforeAll` mit einer Erklärung ab, wenn eine
+Zyklus-Zeile am oder vor dem heutigen Tag beginnt. Ohne das hätte eine
+liegengebliebene Zeile sechs Prüfungen rot gemacht, und die Meldung hätte über
+Sonntage geredet statt über die Ursache. Dieselbe Lehre wie am 2026-11-18, als
+eine einzige Zyklus-Zeile 25 Prüfungen verdorben hat.
+
+**Was ausdrücklich nicht mitgeändert wurde.** Der Lastschriftlauf
+(`src/lib/sepa/faelligkeit.ts`) und die Preisumstellung (`next_cycle_end`,
+PROJ-102) haben denselben Rückfallweg je für sich. Beide bleiben, wie sie sind;
+das wäre eine eigene Entscheidung und eine eigene Auslieferung.
+
+**Grün ohne Datenbank:** `npm run build`, `npx tsc --noEmit`, `npm run lint`,
+`npx vitest run src` → 1467 Prüfungen in 107 Dateien.
 
 ## Umsetzung — Stufe 2, fünfter Teil: die Belege (2026-12-11)
 

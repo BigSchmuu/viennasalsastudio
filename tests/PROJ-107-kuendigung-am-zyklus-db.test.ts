@@ -10,12 +10,16 @@ import { angemeldetAls } from "./anmeldung";
  * stand damit zweimal im Projekt, und die Migration zu PROJ-96 warnte im
  * Kommentar selbst davor.
  *
- * Geprüft werden **beide** Wege, denn beide sind lebendiger Code:
+ * Geprüft werden **alle** Wege, denn alle sind lebendiger Code:
  *
- * 1. **Mit Zyklus**: Das Ende kommt aus `billing_cycles`, wirksam ist der Tag
- *    danach, und eine eigene Frist gibt es nicht mehr.
- * 2. **Ohne Zyklus**: die Rechnung aus PROJ-96, unverändert. Sie deckt die
- *    Zeit vor dem 30.11.2026 und jede Lücke.
+ * 1. **Mit eingetragenem Zyklus**: Das Ende kommt aus `billing_cycles`,
+ *    wirksam ist der Tag danach, und eine eigene Frist gibt es nicht mehr.
+ * 2. **Fortgerechnet** (Stufe 3, Migration 20261211170000): Liegt heute in
+ *    keinem eingetragenen Zyklus, wird vom letzten in 28-Tage-Schritten
+ *    weitergerechnet — begrenzt auf den Tag vor dem nächsten eingetragenen
+ *    Zyklus. Für alle Kunden dasselbe Datum.
+ * 3. **Kaltstart**: die Rechnung aus PROJ-96, unverändert. Sie gilt nur noch,
+ *    wenn überhaupt kein Zyklus eingetragen ist, der vor heute endet.
  *
  * Angemeldet als **Kunde**, nicht mit dem Dienstschlüssel: Die Funktion ist
  * `security definer` und prüft selbst, wer fragt. Mit dem Dienstschlüssel
@@ -27,7 +31,8 @@ import { angemeldetAls } from "./anmeldung";
  * angelegt wird er erst in der Prüfung, die ihn braucht, und sofort wieder
  * entfernt.
  *
- * Braucht die Migration 20261117230000_proj107_kuendigung_am_zyklus.sql.
+ * Braucht die Migrationen 20261117230000_proj107_kuendigung_am_zyklus.sql und
+ * 20261211170000_proj107_kuendigung_immer_am_zyklus.sql.
  */
 
 const URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -208,18 +213,24 @@ describe("PROJ-107: Das Kündigungsfenster mit eingetragenem Zyklus", () => {
   });
 });
 
-describe("PROJ-107: Ohne eingetragenen Zyklus gilt die Rechnung aus PROJ-96", () => {
+describe("PROJ-107: Im Kaltstart gilt die Rechnung aus PROJ-96", () => {
   it("fällt auf den Sonntag vor dem Zyklusschluss zurück", async () => {
-    // Kein Zyklus umfasst heute — die Prüfungen oben haben ihre wieder
-    // entfernt. Erkennbar ist der Rückfall daran, dass die Frist ein Sonntag
-    // ist und nicht mit dem Zyklusschluss zusammenfällt, außer dieser liegt
-    // selbst auf einem Sonntag.
-    const { data: vorhanden } = await service
+    // Der Kaltstart greift nur, wenn **gar kein** Zyklus eingetragen ist, der
+    // vor heute endet — sonst wird fortgerechnet (Stufe 3). Beide Bedingungen
+    // werden geprüft, nicht angenommen: Eine liegengebliebene Zyklus-Zeile aus
+    // einer anderen Prüfung würde diesen Test sonst mit einer falschen
+    // Begründung rot machen.
+    const { data: umfasstHeute } = await service
       .from("billing_cycles")
       .select("id")
       .lte("starts_on", heute)
       .gte("ends_on", heute);
-    expect(vorhanden ?? []).toEqual([]);
+    expect(umfasstHeute ?? []).toEqual([]);
+    const { data: vorHeute } = await service
+      .from("billing_cycles")
+      .select("id")
+      .lt("ends_on", heute);
+    expect(vorHeute ?? [], "liegengebliebener Zyklus vor heute").toEqual([]);
 
     const aboId = await abo(konten[0], tagePlus(heute, -14));
     const f = await fenster(aboId);
@@ -329,6 +340,118 @@ describe("PROJ-107: Verschiebt der Betreiber das Zyklusende, verschiebt es sich 
       // Der Tag nach dem **verschobenen** Ende. Stuende hier der Tag nach dem
       // alten Ende, haette der Kunde eine Woche bezahlt, die es nicht gab.
       expect(data?.pending_effective_date).toBe(tagePlus(heute, 28));
+    } finally {
+      await entferneZyklus(zyklus);
+    }
+  });
+});
+
+describe("PROJ-107 Stufe 3: In der Luecke wird der gemeinsame Zyklus fortgerechnet", () => {
+  /**
+   * Entschieden vom Betreiber am 2026-12-11: Das Kuendigungsdatum kommt immer
+   * vom gemeinsamen Zyklus. Vorher griff in einer Luecke die Rechnung aus
+   * PROJ-96 — am Beitrittstag des **einzelnen** Abos, also fuer jeden Kunden
+   * ein anderes Datum. Genau das sollte dieses Vorhaben abschaffen.
+   *
+   * Alle Pruefungen hier legen nur Zyklen an, die **vor heute** enden (oder
+   * danach beginnen), und raeumen sie wieder ab. Ein liegengebliebener Zyklus
+   * wuerde den Kaltstart-Test oben rot machen.
+   */
+  it("rechnet 28 Tage vom letzten eingetragenen Zyklus weiter", async () => {
+    const aboId = await abo(konten[0], tagePlus(heute, -14));
+    // Der letzte Zyklus endete vor zehn Tagen, der naechste ist nicht
+    // eingetragen. 28 Tage weiter liegt heute + 18.
+    const zyklus = await legeZyklusAn(tagePlus(heute, -37), tagePlus(heute, -10));
+    try {
+      const f = await fenster(aboId);
+      expect(f.zyklusschluss).toBe(tagePlus(heute, 18));
+      expect(f.frist).toBe(tagePlus(heute, 18));
+      expect(f.wirksam_zum).toBe(tagePlus(heute, 19));
+      // Keine Frist, wie im eingetragenen Zyklus: Es ist derselbe Fall.
+      expect(f.frist_abgelaufen).toBe(false);
+    } finally {
+      await entferneZyklus(zyklus);
+    }
+  });
+
+  it("rechnet so viele Schritte weiter, wie es braucht", async () => {
+    const aboId = await abo(konten[0], tagePlus(heute, -14));
+    // Vierzig Tage her: ein Schritt reicht nicht (heute - 12), zwei schon
+    // (heute + 16). Ohne Schleife stuende hier ein Datum in der Vergangenheit.
+    const zyklus = await legeZyklusAn(tagePlus(heute, -67), tagePlus(heute, -40));
+    try {
+      const f = await fenster(aboId);
+      expect(f.zyklusschluss).toBe(tagePlus(heute, 16));
+      expect(f.wirksam_zum).toBe(tagePlus(heute, 17));
+      expect(f.zyklusschluss >= heute).toBe(true);
+    } finally {
+      await entferneZyklus(zyklus);
+    }
+  });
+
+  it("nennt dasselbe Datum fuer Abos mit verschiedenen Beitrittstagen, auf zwei Konten", async () => {
+    // Das ist der Kern der Entscheidung. Unter der alten Regel haette jedes
+    // dieser drei Abos ein eigenes Datum bekommen.
+    const frueh = await abo(konten[0], tagePlus(heute, -200));
+    const mitten = await abo(konten[0], tagePlus(heute, -3));
+    const anderesKonto = await abo(konten[1], tagePlus(heute, -40));
+    const zyklus = await legeZyklusAn(tagePlus(heute, -37), tagePlus(heute, -10));
+    try {
+      const a = await fenster(frueh);
+      const b = await fenster(mitten);
+      const c = await fenster(anderesKonto, alsKundeB);
+      for (const [name, f] of [["frueh", a], ["mitten", b], ["Konto B", c]] as const) {
+        expect(f.zyklusschluss, `Zyklusschluss ${name}`).toBe(tagePlus(heute, 18));
+        expect(f.wirksam_zum, `wirksam_zum ${name}`).toBe(tagePlus(heute, 19));
+        expect(f.frist_abgelaufen, `frist_abgelaufen ${name}`).toBe(false);
+      }
+    } finally {
+      await entferneZyklus(zyklus);
+    }
+  });
+
+  it("geht nie ueber den naechsten eingetragenen Zyklus hinaus", async () => {
+    const aboId = await abo(konten[0], tagePlus(heute, -14));
+    // Der haeufigste Verzugsfall: Der letzte Zyklus endete vor drei Tagen, der
+    // naechste ist eingetragen und beginnt in fuenf Tagen. Fortgerechnet waere
+    // der Schluss heute + 25 — ein Datum **mitten** im eingetragenen Zyklus.
+    // Dann wuerde der Lauf fuer diesen Zyklus den Kunden noch einziehen und ihn
+    // danach mitten im bezahlten Zeitraum beenden.
+    const alt = await legeZyklusAn(tagePlus(heute, -30), tagePlus(heute, -3));
+    const neu = await legeZyklusAn(tagePlus(heute, 5), tagePlus(heute, 32));
+    try {
+      const f = await fenster(aboId);
+      expect(f.zyklusschluss).toBe(tagePlus(heute, 4));
+      // Wirksam ist der erste Tag des neuen Zyklus — genau der Lauf, der dann
+      // ohne diesen Kunden angelegt wird.
+      expect(f.wirksam_zum).toBe(tagePlus(heute, 5));
+      expect(f.frist_abgelaufen).toBe(false);
+    } finally {
+      await entferneZyklus(neu);
+      await entferneZyklus(alt);
+    }
+  });
+
+  it("schreibt beim Kuendigen das fortgerechnete Datum an das Abo", async () => {
+    const aboId = await abo(konten[0], tagePlus(heute, -14));
+    const zyklus = await legeZyklusAn(tagePlus(heute, -37), tagePlus(heute, -10));
+    try {
+      const { error } = await alsKunde.rpc("self_schedule_subscription_change", {
+        p_subscription_id: aboId,
+        p_new_pending_status: "cancelled",
+      });
+      expect(error).toBeNull();
+
+      const { data } = await service
+        .from("subscriptions")
+        .select("pending_status, pending_effective_date")
+        .eq("id", aboId)
+        .single();
+      expect(data?.pending_status).toBe("cancelled");
+      // Der Tag nach dem fortgerechneten Schluss. Ein `null` hier waere der
+      // schlimmste Ausgang: Der Lauf vergleicht `pending_effective_date <=
+      // faelligkeitsdatum`, und mit `null` wuerde weiter eingezogen.
+      expect(data?.pending_effective_date).toBe(tagePlus(heute, 19));
     } finally {
       await entferneZyklus(zyklus);
     }

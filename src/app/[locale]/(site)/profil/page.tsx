@@ -19,7 +19,7 @@ import type { MyTicketRow } from "@/components/tickets/my-tickets-section";
 import { createClient } from "@/lib/supabase/server";
 import { upcomingOccurrences, daysUntil } from "@/lib/scheduling/dates";
 import { heuteInWien } from "@/lib/constants/zeitzone";
-import { ausEingetragenemZyklus } from "@/lib/subscriptions/kuendigungsfenster";
+import { amGemeinsamenZyklus } from "@/lib/subscriptions/kuendigungsfenster";
 import { BOOKING_CANCELLATION_LEAD_DAYS } from "@/lib/constants/booking";
 import { TICKET_CANCELLATION_LEAD_DAYS } from "@/lib/constants/events";
 import type { ProfileInput } from "@/lib/validations/auth";
@@ -248,10 +248,15 @@ export default async function ProfilePage() {
   // also fuer **jeden** Kunden still auf den Fristsatz zurueck, auch mit
   // eingetragenem Zyklus. Ein Hinweis, der nie erschien.
   //
-  // Jetzt entscheidet `ausEingetragenemZyklus` aus der Antwort, die der Kunde
+  // Jetzt entscheidet `amGemeinsamenZyklus` aus der Antwort, die der Kunde
   // ohnehin bekommt. Die Ableitung steht an einer Stelle, ist geprueft und
-  // deckungsgleich mit den beiden SQL-Zweigen; die Begruendung dort nennt auch
-  // den Weg, sie wieder loszuwerden.
+  // deckungsgleich mit den SQL-Zweigen; die Begruendung dort fuehrt sie auf.
+  //
+  // ERWEITERT am 2026-12-11 (Migration 20261211170000): Das Fenster kommt jetzt
+  // immer vom gemeinsamen Zyklus -- eingetragen oder, in einer Luecke, von dort
+  // fortgerechnet. Beide Wege sehen in der Antwort gleich aus, und beide sollen
+  // denselben Satz ergeben. Die alte Rechnung aus PROJ-96 bleibt nur noch fuer
+  // den Kaltstart, wenn ueberhaupt kein Zyklus eingetragen ist.
   const kuendigungsfenster = new Map<
     string,
     { frist: string; wirksamZum: string; fristAbgelaufen: boolean; zyklusschluss: string | null }
@@ -272,9 +277,9 @@ export default async function ProfilePage() {
       frist: fenster[0].frist,
       wirksamZum: fenster[0].wirksam_zum,
       fristAbgelaufen: fenster[0].frist_abgelaufen,
-      // PROJ-107: Nur gesetzt, wenn ein Zyklus eingetragen ist. `null` heisst
-      // Rueckfallweg — dort gilt die Frist aus PROJ-96 weiter.
-      zyklusschluss: ausEingetragenemZyklus(fenster[0]) ? fenster[0].zyklusschluss : null,
+      // PROJ-107: Gesetzt, wenn die Antwort vom gemeinsamen Zyklus kommt.
+      // `null` heisst Kaltstart — nur dort gilt die Frist aus PROJ-96 weiter.
+      zyklusschluss: amGemeinsamenZyklus(fenster[0]) ? fenster[0].zyklusschluss : null,
     });
   }
 

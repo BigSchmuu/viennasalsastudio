@@ -29,9 +29,16 @@ import type { Ferienzeitraum } from "@/lib/scheduling/dates";
  * NACHTRAG 2026-11-17 (PROJ-107): Diese Rechnung ist der **Rückfallweg**. Liegt
  * der heutige Tag in einem eingetragenen Zahlungszyklus, kommt das
  * Kündigungsdatum von dort, und eine Frist gibt es nicht mehr. Geprüft wird
- * das in tests/PROJ-107-kuendigung-am-zyklus-db.test.ts. Die Prüfungen hier
- * bleiben gültig, weil der Rückfall lebendiger Code ist — und sie laufen
- * weiter, weil die Testdatenbank keinen Zyklus über dem heutigen Tag hat.
+ * das in tests/PROJ-107-kuendigung-am-zyklus-db.test.ts.
+ *
+ * NACHTRAG 2026-12-11 (PROJ-107 Stufe 3): Der Rückfallweg heißt jetzt
+ * **Kaltstart** und ist enger geworden. Er greift nur noch, wenn überhaupt
+ * kein Zyklus eingetragen ist, der vor heute endet — sonst wird der
+ * gemeinsame Rhythmus von dort fortgerechnet. Die Prüfungen hier bleiben
+ * gültig, weil die Testdatenbank keine Zyklusreihe führt; in der Produktion
+ * ist dieser Weg ab dem 11.01.2027 unerreichbar. Damit ein liegengebliebener
+ * Zyklus nicht sechs Prüfungen mit einer falschen Begründung rot macht, prüft
+ * `beforeAll` diese Voraussetzung ausdrücklich.
  */
 
 const URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -145,6 +152,26 @@ beforeAll(async () => {
   const { data: tag, error: tagFehler } = await service.rpc("heute_wien");
   if (tagFehler || !tag) throw new Error(`PROJ-96 heute_wien: ${tagFehler?.message}`);
   heute = String(tag);
+
+  // Die Voraussetzung dieser Datei, ausdrücklich geprüft (PROJ-107 Stufe 3):
+  // Steht irgendein Zyklus in der Datenbank, der heute umfasst oder vor heute
+  // endet, dann antwortet `abo_kuendigungsfenster` aus dem gemeinsamen Zyklus
+  // und nicht mit dieser Rechnung. Die Prüfungen unten wären dann rot, und die
+  // Meldung würde über Sonntage reden statt über die wahre Ursache.
+  const { data: zyklen, error: zyklenFehler } = await service
+    .from("billing_cycles")
+    .select("id, starts_on, ends_on")
+    .lte("starts_on", heute);
+  if (zyklenFehler) throw new Error(`PROJ-96 Zyklen: ${zyklenFehler.message}`);
+  if ((zyklen ?? []).length > 0) {
+    throw new Error(
+      `PROJ-96 setzt den Kaltstart voraus: ${zyklen!.length} Zyklus-Zeile(n) beginnen am oder ` +
+        `vor ${heute}. Diese Datei prüft die Rechnung aus PROJ-96; mit einem eingetragenen ` +
+        `oder fortgerechneten Zyklus antwortet die Funktion anders. ` +
+        `Liegengebliebene Zeile aus einer anderen Prüfung? ` +
+        `Siehe tests/PROJ-107-kuendigung-am-zyklus-db.test.ts.`
+    );
+  }
 
   // Ferien weit in der Zukunft: Ein Ferienzeitraum ist studioweit und würde
   // sonst Kurstermine anderer Prüfungen ausfallen lassen. In zehn Monaten
