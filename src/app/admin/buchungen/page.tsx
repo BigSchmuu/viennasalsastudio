@@ -5,6 +5,7 @@ import { PricingForm } from "@/components/admin/bookings/pricing-form";
 import { readStudioPricing } from "@/lib/pricing";
 import { bookingTypeValues, bookingStatusValues } from "@/lib/constants/booking";
 import { gutscheinNochGueltig, zuRabattart } from "@/lib/gutscheine/rabattart";
+import { ladeZyklen } from "@/lib/sepa/zyklus";
 
 const SORTABLE_COLUMNS = ["customer_name", "course_name", "chosen_date"] as const;
 
@@ -118,6 +119,11 @@ export default async function BuchungenPage({
     };
   });
 
+  // PROJ-107: Die Zyklen einmal fuer die ganze Seite. Der Bestätigen-Dialog
+  // ordnet damit den Einstiegstag ein und bietet die Wahl „laufender oder
+  // nächster Zyklus“ an. Die Tabelle ist klein — eine Handvoll Zeilen je Jahr.
+  const zyklen = await ladeZyklen(supabase);
+
   return (
     <div className="space-y-6">
       <div>
@@ -127,6 +133,7 @@ export default async function BuchungenPage({
       <PricingForm pricing={readStudioPricing(pricingRes.data)} />
       <BookingManager
         bookings={bookings}
+        zyklen={zyklen}
         initialType={isValidType ? params.type! : ""}
         initialStatus={statusFilter}
         gesamtzahl={gesamtRes.count ?? bookings.length}

@@ -19,6 +19,7 @@ import type { MyTicketRow } from "@/components/tickets/my-tickets-section";
 import { createClient } from "@/lib/supabase/server";
 import { upcomingOccurrences, daysUntil } from "@/lib/scheduling/dates";
 import { heuteInWien } from "@/lib/constants/zeitzone";
+import { ladeZyklusFuer } from "@/lib/sepa/zyklus";
 import { BOOKING_CANCELLATION_LEAD_DAYS } from "@/lib/constants/booking";
 import { TICKET_CANCELLATION_LEAD_DAYS } from "@/lib/constants/events";
 import type { ProfileInput } from "@/lib/validations/auth";
@@ -235,9 +236,28 @@ export default async function ProfilePage() {
   // Nur für aktive Abos ohne geplante Änderung gefragt: Steht schon eine
   // Kündigung an, zeigt die Karte deren Datum, und ein Stichtag daneben wäre
   // ein zweiter Termin für dieselbe Sache. Das sind ein bis drei Aufrufe.
+  // PROJ-107: Gibt es fuer heute einen eingetragenen Zyklus, dann gibt es
+  // **keine Frist** mehr — eine Kuendigung bis zum letzten Tag wirkt zum Ende
+  // dieses Zyklus. Der Text sagt dann das Zyklusende und nicht einen Stichtag.
+  //
+  // Ausdruecklich gefragt und nicht aus dem Fenster erraten: Die Antwort der
+  // Datenbank laesst sich zwar auseinanderrechnen (im Zyklusfall liegt
+  // `wirksam_zum` einen Tag nach dem Schluss), aber das waere eine Behauptung
+  // ueber SQL, die beim naechsten Umbau still falsch wird.
+  //
+  // Ein Lesefehler faellt auf die aeltere Fassung mit Frist zurueck — die ist
+  // ueberholt, aber nicht falsch erfunden. Die Seite bleibt benutzbar; das ist
+  // dieselbe Linie wie beim Fenster selbst ein paar Zeilen weiter unten.
+  let zyklusHeute: Awaited<ReturnType<typeof ladeZyklusFuer>> = null;
+  try {
+    zyklusHeute = await ladeZyklusFuer(supabase, heuteInWien());
+  } catch (fehler) {
+    console.error("PROJ-107: Zyklus fuer heute nicht lesbar", fehler);
+  }
+
   const kuendigungsfenster = new Map<
     string,
-    { frist: string; wirksamZum: string; fristAbgelaufen: boolean }
+    { frist: string; wirksamZum: string; fristAbgelaufen: boolean; zyklusschluss: string | null }
   >();
   for (const s of subscriptionRows ?? []) {
     if (s.status !== "active" || s.pending_status) continue;
@@ -255,6 +275,9 @@ export default async function ProfilePage() {
       frist: fenster[0].frist,
       wirksamZum: fenster[0].wirksam_zum,
       fristAbgelaufen: fenster[0].frist_abgelaufen,
+      // PROJ-107: Nur gesetzt, wenn ein Zyklus eingetragen ist. `null` heisst
+      // Rueckfallweg — dort gilt die Frist aus PROJ-96 weiter.
+      zyklusschluss: zyklusHeute ? fenster[0].zyklusschluss : null,
     });
   }
 

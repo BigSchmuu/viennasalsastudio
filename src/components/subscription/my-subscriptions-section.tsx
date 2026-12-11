@@ -80,7 +80,13 @@ export type MySubscriptionRow = {
    * nicht aktiv oder eine Änderung ist schon geplant) oder die Rechnung nicht
    * lesbar war — dann fehlt nur der Hinweis, nicht die Möglichkeit.
    */
-  kuendigungsfenster: { frist: string; wirksamZum: string; fristAbgelaufen: boolean } | null;
+  kuendigungsfenster: {
+    frist: string;
+    wirksamZum: string;
+    fristAbgelaufen: boolean;
+    /** PROJ-107: Letzter Tag des eingetragenen Zyklus — `null` auf dem Rueckfallweg. */
+    zyklusschluss: string | null;
+  } | null;
   /**
    * PROJ-102: Eine angekündigte Preisumstellung — `null`, wenn keine ansteht.
    *
@@ -312,7 +318,15 @@ export function MySubscriptionsSection({
                   deshalb steht sie an jedem aktiven Abo und nicht erst im
                   Dialog. Nach Ablauf nennt dieselbe Zeile das Datum, zu dem es
                   jetzt noch wirkt: Das ist die Auskunft, die der Kunde vor dem
-                  Klick braucht, nicht danach. */}
+                  Klick braucht, nicht danach.
+
+                  PROJ-107: Mit eingetragenem Zyklus gibt es diese Frist nicht
+                  mehr. Eine Kündigung bis zum **letzten Tag** des Zyklus wirkt
+                  zum Ende dieses Zyklus — entschieden am 2026-11-17. Genannt
+                  werden deshalb zwei Daten, und zwar getrennt: der letzte Tag,
+                  den das Abo noch abdeckt (`zyklusschluss`), und der erste, den
+                  es nicht mehr abdeckt (`wirksamZum`). Beide in einem Satz zu
+                  verschmelzen wäre um einen Tag daneben. */}
               {canPauseOrCancel && subscription.kuendigungsfenster && (
                 <p
                   className={
@@ -322,23 +336,34 @@ export function MySubscriptionsSection({
                   }
                   data-testid="kuendigungsfrist"
                 >
-                  {subscription.kuendigungsfenster.fristAbgelaufen
-                    ? t("cancelDeadlinePassed", {
+                  {subscription.kuendigungsfenster.zyklusschluss !== null
+                    ? t("cancelCycleEnd", {
+                        ende: formatDateInSprache(
+                          subscription.kuendigungsfenster.zyklusschluss,
+                          locale
+                        ),
                         date: formatDateInSprache(
                           subscription.kuendigungsfenster.wirksamZum,
                           locale
                         ),
                       })
-                    : t("cancelDeadline", {
-                        deadline: formatDateInSprache(
-                          subscription.kuendigungsfenster.frist,
-                          locale
-                        ),
+                    : subscription.kuendigungsfenster.fristAbgelaufen
+                      ? t("cancelDeadlinePassed", {
                         date: formatDateInSprache(
                           subscription.kuendigungsfenster.wirksamZum,
                           locale
                         ),
-                      })}
+                      })
+                      : t("cancelDeadline", {
+                          deadline: formatDateInSprache(
+                            subscription.kuendigungsfenster.frist,
+                            locale
+                          ),
+                          date: formatDateInSprache(
+                            subscription.kuendigungsfenster.wirksamZum,
+                            locale
+                          ),
+                        })}
                 </p>
               )}
               <div className="flex flex-wrap gap-2 pt-1">

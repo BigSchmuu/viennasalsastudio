@@ -344,6 +344,7 @@
     "cancelSubConfirmBody": "Dein Abo läuft bis zum Ende des aktuellen Zyklus weiter und endet dann. Bis dahin kannst du die Kündigung hier wieder rückgängig machen.",
     "cancelDeadline": "Kündigung oder Pause bis {deadline} — wirkt dann zum {date}",
     "cancelDeadlinePassed": "Frist für diesen Zyklus abgelaufen — eine Kündigung oder Pause wirkt jetzt zum {date}",
+    "cancelCycleEnd": "Dieser Zyklus läuft bis {ende} — eine Kündigung oder Pause bis dahin wirkt ab {date}. Eine Frist davor gibt es nicht.",
     "cancelSubConfirmBodyDatum": "Dein Abo läuft bis {date} weiter und endet dann. Bis dahin kannst du die Kündigung hier wieder rückgängig machen.",
     "cancelSubConfirmAction": "Ja, kündigen",
     "keep": "Abo behalten",

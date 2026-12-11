@@ -44,6 +44,48 @@ export async function ladeZyklusFuer(supabase: Client, tag: string): Promise<Zyk
   return data ? alsZyklus(data) : null;
 }
 
+/**
+ * Der erste Zyklus, der **nach** diesem Tag beginnt — oder `null`.
+ *
+ * Gebraucht für die Wahl „Beitrag ab dem nächsten Zyklus“ (PROJ-107): Das Abo
+ * soll dann nicht am Einstiegstag hängen, sondern am ersten Tag des
+ * Folgezyklus. `null` heisst, dass noch keiner eingetragen ist — und das muss
+ * der Aufrufer sagen, statt den Beitrag stillschweigend früher fällig zu
+ * stellen.
+ */
+export async function ladeNaechstenZyklus(supabase: Client, nachTag: string): Promise<Zyklus | null> {
+  const { data, error } = await supabase
+    .from("billing_cycles")
+    .select(AUSWAHL)
+    .gt("starts_on", nachTag)
+    .order("starts_on", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  if (error) {
+    console.error("PROJ-107: Folgezyklus nicht lesbar", error);
+    throw new Error("Die Zahlungszyklen konnten nicht gelesen werden");
+  }
+  return data ? alsZyklus(data) : null;
+}
+
+/**
+ * Alle Zyklen, aufsteigend — für Seiten, die mehrere Tage einordnen müssen.
+ *
+ * Die Tabelle ist klein (eine Handvoll Zeilen je Jahr), und eine Abfrage je
+ * Zeile wäre teurer als eine für alle.
+ */
+export async function ladeZyklen(supabase: Client): Promise<Zyklus[]> {
+  const { data, error } = await supabase
+    .from("billing_cycles")
+    .select(AUSWAHL)
+    .order("starts_on", { ascending: true });
+  if (error) {
+    console.error("PROJ-107: Zyklen nicht lesbar", error);
+    throw new Error("Die Zahlungszyklen konnten nicht gelesen werden");
+  }
+  return (data ?? []).map(alsZyklus);
+}
+
 /** Ein bestimmter Zyklus, etwa der, an dem ein Lauf hängt. */
 export async function ladeZyklus(supabase: Client, id: string | null): Promise<Zyklus | null> {
   if (!id) return null;

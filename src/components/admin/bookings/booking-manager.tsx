@@ -24,6 +24,8 @@ import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Kurshinweis } from "@/components/admin/kurshinweis";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { beitragswahl } from "@/lib/sepa/zyklus-wahl";
+import type { Zyklus } from "@/lib/sepa/ausgelassen";
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "@/components/ui/table";
 import { SortableHeader } from "@/components/admin/sortable-header";
 import {
@@ -108,6 +110,7 @@ export function BookingManager({
   initialStatus,
   gesamtzahl,
   heute,
+  zyklen,
 }: {
   bookings: AdminBookingRow[];
   initialType: string;
@@ -117,6 +120,8 @@ export function BookingManager({
   gesamtzahl: number;
   /** Wiener Kalendertag vom Server — der Rechner des Betreibers kann falsch stehen. */
   heute: string;
+  /** PROJ-107: Die eingetragenen Zahlungszyklen, für die Wahl im Dialog. */
+  zyklen: Zyklus[];
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -133,6 +138,10 @@ export function BookingManager({
   const [confirmTarget, setConfirmTarget] = useState<AdminBookingRow | null>(null);
   const [subName, setSubName] = useState("");
   const [subPrice, setSubPrice] = useState("");
+  // PROJ-107: Ab welchem Zyklus der Beitrag fällig wird. Vorgabe ist der
+  // laufende — wer mitten im Zyklus einsteigt, zahlt den vollen Beitrag
+  // dafür (Betreiber, 2026-11-17).
+  const [beitragAb, setBeitragAb] = useState<"laufend" | "naechster">("laufend");
 
   // PROJ-48: die Stapelauswahl.
   const [gewaehlt, setGewaehlt] = useState<Set<string>>(new Set());
@@ -236,6 +245,11 @@ export function BookingManager({
           regulaerPreis: confirmTarget.price ?? confirmTarget.coursePrice,
         });
 
+  // PROJ-107: In welchen Zyklus fällt der Einstiegstag, und gibt es einen
+  // danach. `null` heisst: für diesen Tag ist keiner eingetragen — dann gibt es
+  // nichts zu wählen, es gilt die Vier-Wochen-Rechnung aus PROJ-70.
+  const wahl = confirmTarget === null ? null : beitragswahl(zyklen, confirmTarget.chosenDate);
+
   async function handleConfirmRegular() {
     if (!confirmTarget) return;
     setLoadingId(confirmTarget.id);
@@ -244,6 +258,7 @@ export function BookingManager({
       const formData = new FormData();
       formData.set("name", subName);
       formData.set("price", subPrice);
+      formData.set("beitrag_ab", beitragAb);
       const result = await confirmRegularBooking(confirmTarget.id, formData);
       if ("error" in result) {
         setError(result.error);
@@ -518,6 +533,7 @@ export function BookingManager({
                         if (booking.type === "regular") {
                           setConfirmTarget(booking);
                           setSubName(booking.courseName);
+                          setBeitragAb("laufend");
                           // Prefill with the discounted price when a valid coupon
                           // is attached to a single-course plan; the admin can
                           // still overwrite it freely either way.
@@ -712,6 +728,45 @@ export function BookingManager({
                 onChange={(e) => setSubPrice(e.target.value)}
               />
             </div>
+            {/* PROJ-107: Ab welchem Zyklus der Beitrag fällig wird. Steht hier
+                und nicht in der Zeile oben, weil es eine Entscheidung über Geld
+                ist und in denselben Blick gehört wie der Preis. Fehlt für den
+                Einstiegstag ein Zyklus, gibt es nichts zu wählen — dann gilt
+                die Vier-Wochen-Rechnung aus PROJ-70, und das Feld bleibt weg. */}
+            {wahl && (
+              <div className="space-y-1">
+                <Label htmlFor="beitrag-ab">Beitrag ab</Label>
+                <Select
+                  value={beitragAb}
+                  onValueChange={(wert) =>
+                    setBeitragAb(wert === "naechster" ? "naechster" : "laufend")
+                  }
+                >
+                  <SelectTrigger id="beitrag-ab" aria-label="Ab welchem Zyklus der Beitrag gilt">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="laufend">
+                      {`Laufender Zyklus — bis ${formatDate(wahl.laufend.bis)}`}
+                    </SelectItem>
+                    {wahl.naechster && (
+                      <SelectItem value="naechster">
+                        {`Nächster Zyklus — ab ${formatDate(wahl.naechster.von)}`}
+                      </SelectItem>
+                    )}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground" data-testid="beitrag-ab-hinweis">
+                  {wahl.naechster === null
+                    ? `Für die Zeit nach dem ${formatDate(wahl.laufend.bis)} ist noch kein Zyklus eingetragen — wählbar ist deshalb nur der laufende.`
+                    : beitragAb === "naechster"
+                      ? `Der erste Einzug kommt im Zyklus ab ${formatDate(wahl.naechster.von)}. Für die Zeit davor entsteht keine Forderung.`
+                      : wahl.mittenDrin
+                        ? `Einstieg mitten im Zyklus: Der volle Beitrag wird für den Zyklus bis ${formatDate(wahl.laufend.bis)} eingezogen. Teilbeträge gibt es nicht.`
+                        : `Der Beitrag wird für den Zyklus bis ${formatDate(wahl.laufend.bis)} eingezogen.`}
+                </p>
+              </div>
+            )}
           </div>
           <DialogFooter>
             <Button disabled={!subName || !subPrice || loadingId === confirmTarget?.id} onClick={handleConfirmRegular}>

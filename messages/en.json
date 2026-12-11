@@ -344,6 +344,7 @@
     "cancelSubConfirmBody": "Your subscription runs until the end of the current cycle and then ends. Until then you can undo the cancellation right here.",
     "cancelDeadline": "Cancel or pause by {deadline} — it then takes effect on {date}",
     "cancelDeadlinePassed": "The deadline for this cycle has passed — a cancellation or pause now takes effect on {date}",
+    "cancelCycleEnd": "This cycle runs until {ende} — cancelling or pausing by then takes effect from {date}. There is no earlier deadline.",
     "cancelSubConfirmBodyDatum": "Your subscription runs until {date} and then ends. Until then you can undo the cancellation right here.",
     "cancelSubConfirmAction": "Yes, cancel it",
     "keep": "Keep subscription",

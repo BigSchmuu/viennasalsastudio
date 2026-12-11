@@ -18,6 +18,7 @@ import {
 import { heuteInWien } from "@/lib/constants/zeitzone";
 import { ladeFerien } from "@/lib/scheduling/ferien";
 import {
+  aenderungWirkt,
   auslassGrund,
   auslassText,
   istDatenfehler,
@@ -58,6 +59,10 @@ import {
  */
 const NACHTRAGBAR = new Set<AuslassArt>([
   "beginnt_spaeter",
+  // PROJ-107: Derselbe Fall mit eingetragenem Zyklus. Nachtragbar wie sein
+  // Vorgaenger — wer sich beim Beginn verschrieben hat, soll ihn hier
+  // aufnehmen koennen, statt das Abo umzudatieren.
+  "beginnt_spaeterer_zyklus",
   "zyklus_offen",
   "zyklus_vorgemerkt",
   // PROJ-107: Nach einer Rücklastschrift muss ein Abo auch innerhalb seines
@@ -244,7 +249,10 @@ export default async function LastschriftDetailPage({
   const { data: rawItems } = await supabase
     .from("sepa_collection_items")
     .select(
-      "id, customer_id, amount, bounced_at, subscription_id, mandate_reference, subscriptions(name), tickets(events(name)), profiles(full_name)"
+      // PROJ-107: Die gemerkte Änderung am Abo mit derselben Abfrage. Eine
+      // Kündigung kann bis zum letzten Tag des Zyklus eingehen, also auch
+      // noch, wenn dieser Entwurf schon steht.
+      "id, customer_id, amount, bounced_at, subscription_id, mandate_reference, subscriptions(name, pending_status, pending_effective_date), tickets(events(name)), profiles(full_name)"
     )
     .eq("run_id", id)
     .order("created_at", { ascending: true });
@@ -279,6 +287,14 @@ export default async function LastschriftDetailPage({
     amount: item.amount,
     bouncedAt: item.bounced_at,
     mandatWiderrufen: widerrufeneRef.has(item.mandate_reference),
+    // PROJ-107: Dieselbe Regel wie beim Zusammenstellen — nur hier auf eine
+    // Position angewandt, die schon drin ist. Nur im Entwurf: An einem
+    // freigegebenen Lauf ist nichts mehr zu entfernen, und die Rechnungen sind
+    // raus.
+    aenderungWirkt:
+      run.released_at === null && item.subscriptions
+        ? aenderungWirkt(item.subscriptions, run.due_date)
+        : null,
   }));
 
   const entwurf = run.released_at === null;

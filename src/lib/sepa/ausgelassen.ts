@@ -48,8 +48,10 @@ export type FruehererEinzug = { faellig: string; zyklusId: string | null };
 export type AuslassGrund =
   /** Kündigung oder Pause wirkt zum Fälligkeitstag oder davor. */
   | { art: "aenderung_wirkt"; was: "paused" | "cancelled" | "unbekannt"; ab: string }
-  /** Das Abo beginnt erst nach dem Fälligkeitstag (PROJ-71). */
+  /** Das Abo beginnt erst nach dem Fälligkeitstag (PROJ-71, Rückfallweg ohne Zyklus). */
   | { art: "beginnt_spaeter"; beginn: string }
+  /** Das Abo beginnt erst in einem späteren Zyklus (PROJ-107). */
+  | { art: "beginnt_spaeterer_zyklus"; beginn: string; zyklusBis: string }
   /** Ein früherer Einzug liegt im selben Zyklus (PROJ-70). */
   | { art: "zyklus_offen"; letzterEinzug: string; wiederAb: string }
   /** Ein Einzug mit **späterem** Datum liegt im selben Zyklus (PROJ-70). */
@@ -69,13 +71,43 @@ export type AuslassArt = AuslassGrund["art"];
  *
  * 1. **Kündigung oder Pause wirkt** — zum Fälligkeitstag ist das kein
  *    laufendes Abo mehr; alles Weitere wäre gegenstandslos.
- * 2. **Beginnt später** — es gibt es noch nicht.
+ * 2. **Beginnt später** — es gibt es noch nicht. Mit eingetragenem Zyklus
+ *    entscheidet darueber der **Zyklus** und nicht der Fälligkeitstag: Wer
+ *    mitten im Zyklus einsteigt, zahlt den vollen Beitrag für diesen Zyklus,
+ *    also lässt ihn ein Beginn nach dem Fälligkeitstag nicht mehr aus.
  * 3. **Zyklus noch nicht um** — es gibt es, aber es ist schon bezahlt.
  * 4. **Kein Preis** — es wäre fällig, aber der Betrag fehlt.
  *
  * Ein Abo ohne gültiges SEPA-Mandat kommt hier nicht an: Das ist ein
  * Barzahler, und der gehört nicht in einen Lastschriftlauf.
  */
+/**
+ * Wirkt eine gemerkte Änderung zum Fälligkeitstag oder davor?
+ *
+ * Eigene Funktion, weil die Antwort an **zwei** Stellen gebraucht wird: beim
+ * Zusammenstellen eines Laufs (hier unten) und an einer Position, die schon im
+ * Entwurf steht (PROJ-107, Seite des Laufs). Seit die Kündigungsfrist
+ * entfallen ist, kann eine Kündigung bis zum letzten Tag des Zyklus eingehen —
+ * also auch dann noch, wenn der Lauf für diesen Zyklus längst als Entwurf
+ * steht. Diese Position gehört dann nicht mehr hinein.
+ *
+ * Zweimal geschrieben wäre sie eine Falschaussage in Wartestellung: Die eine
+ * Stelle zählt Geld, die andere erklärt es.
+ */
+export function aenderungWirkt(
+  abo: Pick<AboZumPruefen, "pending_status" | "pending_effective_date">,
+  faelligkeitsdatum: string
+): Extract<AuslassGrund, { art: "aenderung_wirkt" }> | null {
+  if (!abo.pending_effective_date || abo.pending_effective_date > faelligkeitsdatum) {
+    return null;
+  }
+  const was =
+    abo.pending_status === "cancelled" || abo.pending_status === "paused"
+      ? abo.pending_status
+      : "unbekannt";
+  return { art: "aenderung_wirkt", was, ab: abo.pending_effective_date };
+}
+
 export function auslassGrund(
   abo: AboZumPruefen,
   faelligkeitsdatum: string,
@@ -84,15 +116,28 @@ export function auslassGrund(
   zyklus: Zyklus | null = null,
   zyklusTage: number = ZYKLUS_TAGE
 ): AuslassGrund | null {
-  if (abo.pending_effective_date && abo.pending_effective_date <= faelligkeitsdatum) {
-    const was =
-      abo.pending_status === "cancelled" || abo.pending_status === "paused"
-        ? abo.pending_status
-        : "unbekannt";
-    return { art: "aenderung_wirkt", was, ab: abo.pending_effective_date };
-  }
+  const wirkt = aenderungWirkt(abo, faelligkeitsdatum);
+  if (wirkt) return wirkt;
 
-  if (abo.cycle_anchor_date > faelligkeitsdatum) {
+  // PROJ-107: Mit eingetragenem Zyklus ist die Frage nicht mehr „beginnt es nach
+  // dem Fälligkeitstag“, sondern „beginnt es nach diesem Zyklus“. Der
+  // Unterschied ist Geld: Ein Abo, das am zehnten Tag des Zyklus beginnt,
+  // während der Lauf am ersten Tag fällig ist, fiel bisher heraus — obwohl der
+  // Betreiber am 2026-11-17 entschieden hat, dass es den **vollen** Beitrag für
+  // diesen Zyklus zahlt. Teilbeträge gibt es nicht; wer das nicht will, bucht
+  // Einzelstunden und startet das Abo im nächsten Zyklus.
+  //
+  // Ohne Zyklus bleibt der Vergleich mit dem Fälligkeitstag — das ist der
+  // Rückfallweg aus PROJ-71, und er gilt für jeden Zeitraum ohne Eintrag.
+  if (zyklus) {
+    if (abo.cycle_anchor_date > zyklus.bis) {
+      return {
+        art: "beginnt_spaeterer_zyklus",
+        beginn: abo.cycle_anchor_date,
+        zyklusBis: zyklus.bis,
+      };
+    }
+  } else if (abo.cycle_anchor_date > faelligkeitsdatum) {
     return { art: "beginnt_spaeter", beginn: abo.cycle_anchor_date };
   }
 
@@ -223,6 +268,8 @@ export function auslassText(grund: AuslassGrund): string {
       return `Eine Änderung wirkt ab ${tag(grund.ab)} — bis dahin wird nicht eingezogen.`;
     case "beginnt_spaeter":
       return `Beginnt erst am ${tag(grund.beginn)} — nach diesem Fälligkeitstag.`;
+    case "beginnt_spaeterer_zyklus":
+      return `Beginnt erst am ${tag(grund.beginn)} — das ist ein späterer Zyklus; dieser läuft bis ${tag(grund.zyklusBis)}.`;
     case "zyklus_offen":
       return `Einzug am ${tag(grund.letzterEinzug)} — keine vier Wochen Abstand; wieder möglich ab ${tag(grund.wiederAb)}.`;
     case "zyklus_vorgemerkt":
@@ -247,6 +294,7 @@ export function istDatenfehler(grund: AuslassGrund): boolean {
 const KURZ: Record<AuslassArt, string> = {
   aenderung_wirkt: "gekündigt oder pausiert",
   beginnt_spaeter: "beginnt erst später",
+  beginnt_spaeterer_zyklus: "beginnt erst in einem späteren Zyklus",
   zyklus_offen: "im selben Zyklus schon eingezogen",
   zyklus_vorgemerkt: "im selben Zyklus schon eingezogen",
   zyklus_eingezogen: "in diesem Zyklus schon eingezogen",

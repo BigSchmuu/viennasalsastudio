@@ -45,10 +45,23 @@ export type CollectionItemRow = {
   bouncedAt: string | null;
   /** PROJ-105: Das Mandat hinter dieser Position wurde widerrufen. */
   mandatWiderrufen?: boolean;
+  /**
+   * PROJ-107: Eine gemerkte Kündigung oder Pause wirkt zum Fälligkeitstag
+   * oder davor — dann gehört diese Position nicht mehr in den Lauf.
+   */
+  aenderungWirkt?: { was: "paused" | "cancelled" | "unbekannt"; ab: string } | null;
 };
 
 function formatPrice(price: number): string {
   return price.toLocaleString("de-AT", { style: "currency", currency: "EUR" });
+}
+
+/**
+ * Ein Kalendertag. Nicht über `new Date(wert)`, weil ein nackter Tag als UTC
+ * gelesen wird und in Wien dann der Vortag herauskommt.
+ */
+function formatDate(tag: string): string {
+  return new Date(`${tag}T00:00:00`).toLocaleDateString("de-AT");
 }
 
 function formatZeitpunkt(wert: string): string {
@@ -294,6 +307,23 @@ export function CollectionRunDetail({
                     <span className="block text-sm font-medium text-destructive">
                       Mandat widerrufen — gegen einen Widerruf darf nicht abgebucht werden.
                       Entferne diese Position und trage sie neu ein.
+                    </span>
+                  )}
+                  {/* PROJ-107: Seit die Kündigungsfrist entfallen ist, kann
+                      eine Kündigung bis zum letzten Tag des Zyklus eingehen —
+                      also auch noch, nachdem dieser Entwurf angelegt wurde.
+                      Ohne diesen Hinweis würde für einen Zeitraum abgebucht,
+                      den der Kunde rechtzeitig gekündigt hat. */}
+                  {item.aenderungWirkt && (
+                    <span
+                      className="block text-sm font-medium text-destructive"
+                      data-testid="aenderung-wirkt"
+                    >
+                      {item.aenderungWirkt.was === "paused"
+                        ? `Pause ab ${formatDate(item.aenderungWirkt.ab)}`
+                        : `Gekündigt zum ${formatDate(item.aenderungWirkt.ab)}`}{" "}
+                      — das wirkt schon zu diesem Fälligkeitstag. Entferne diese Position,
+                      sonst wird für einen Zeitraum abgebucht, der nicht mehr gilt.
                     </span>
                   )}
                 </TableCell>

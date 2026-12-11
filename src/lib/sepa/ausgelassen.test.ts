@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  aenderungWirkt,
   auslassGrund,
   auslassText,
   auslassZusammenfassung,
@@ -345,5 +346,156 @@ describe("PROJ-107: Ein Einzug je Abo je Zyklus", () => {
       { art: "zyklus_eingezogen", am: BEGINN, zyklusBis: "2027-01-10" },
     ]);
     expect(text).toBe("2 Abos in diesem Zyklus schon eingezogen");
+  });
+});
+
+/**
+ * PROJ-107: Einstieg mitten im Zyklus — voller Beitrag.
+ *
+ * Die Entscheidung des Betreibers vom 2026-11-17 lautet: Wer mitten im Zyklus
+ * einsteigt, zahlt den vollen Beitrag für diesen Zyklus. Teilbeträge gibt es
+ * nicht. Damit ist „beginnt nach dem Fälligkeitstag“ kein Grund mehr, ein Abo
+ * auszulassen — ausgelassen wird nur, wer erst in einem **späteren** Zyklus
+ * beginnt. Ohne eingetragenen Zyklus bleibt die alte Rechnung.
+ */
+describe("PROJ-107: Ein Abo, das mitten im Zyklus beginnt", () => {
+  const ZYKLUS: Zyklus = { id: "z1", von: "2026-11-30", bis: "2027-01-10" };
+  const ERSTER_TAG = "2026-11-30";
+
+  it("nimmt es auf, obwohl es nach dem Fälligkeitstag beginnt", () => {
+    // Der Lauf ist am ersten Tag des Zyklus fällig, das Abo beginnt am
+    // fünfzehnten. Voller Beitrag, also aufnehmen.
+    const mitten = abo({ cycle_anchor_date: "2026-12-14" });
+    expect(auslassGrund(mitten, ERSTER_TAG, [], KEINE_FERIEN, ZYKLUS)).toBeNull();
+  });
+
+  it("lässt es ohne eingetragenen Zyklus weiter aus — der Rückfallweg bleibt", () => {
+    const mitten = abo({ cycle_anchor_date: "2026-12-14" });
+    expect(auslassGrund(mitten, ERSTER_TAG, [], KEINE_FERIEN)).toEqual({
+      art: "beginnt_spaeter",
+      beginn: "2026-12-14",
+    });
+  });
+
+  it("nimmt es noch auf, wenn es am letzten Tag des Zyklus beginnt", () => {
+    const amLetztenTag = abo({ cycle_anchor_date: "2027-01-10" });
+    expect(auslassGrund(amLetztenTag, ERSTER_TAG, [], KEINE_FERIEN, ZYKLUS)).toBeNull();
+  });
+
+  it("lässt es aus, wenn es einen Tag nach dem Zyklus beginnt", () => {
+    // Der erste Tag des Folgezyklus. Hier zahlt es noch nichts.
+    const naechsterZyklus = abo({ cycle_anchor_date: "2027-01-11" });
+    expect(auslassGrund(naechsterZyklus, ERSTER_TAG, [], KEINE_FERIEN, ZYKLUS)).toEqual({
+      art: "beginnt_spaeterer_zyklus",
+      beginn: "2027-01-11",
+      zyklusBis: "2027-01-10",
+    });
+  });
+
+  it("nimmt ein älteres Abo auf, das vor dem Zyklus begann", () => {
+    const alt = abo({ cycle_anchor_date: "2026-06-01" });
+    expect(auslassGrund(alt, ERSTER_TAG, [], KEINE_FERIEN, ZYKLUS)).toBeNull();
+  });
+
+  it("stellt eine wirksame Kündigung vor den späteren Beginn", () => {
+    const grund = auslassGrund(
+      abo({
+        cycle_anchor_date: "2027-01-11",
+        pending_status: "cancelled",
+        pending_effective_date: ERSTER_TAG,
+      }),
+      ERSTER_TAG,
+      [],
+      KEINE_FERIEN,
+      ZYKLUS
+    );
+    expect(grund).toMatchObject({ art: "aenderung_wirkt", was: "cancelled" });
+  });
+
+  it("stellt den späteren Beginn vor den fehlenden Preis", () => {
+    const grund = auslassGrund(
+      abo({ cycle_anchor_date: "2027-01-11", price: null }),
+      ERSTER_TAG,
+      [],
+      KEINE_FERIEN,
+      ZYKLUS
+    );
+    expect(grund).toMatchObject({ art: "beginnt_spaeterer_zyklus" });
+  });
+
+  it("nennt im Satz den Beginn und das Ende des laufenden Zyklus", () => {
+    const text = auslassText({
+      art: "beginnt_spaeterer_zyklus",
+      beginn: "2027-01-11",
+      zyklusBis: "2027-01-10",
+    });
+    expect(text).toBe(
+      "Beginnt erst am 11.01.2027 — das ist ein späterer Zyklus; dieser läuft bis 10.01.2027."
+    );
+  });
+
+  it("hält den Grund nicht für einen Datenfehler", () => {
+    expect(
+      istDatenfehler({
+        art: "beginnt_spaeterer_zyklus",
+        beginn: "2027-01-11",
+        zyklusBis: "2027-01-10",
+      })
+    ).toBe(false);
+  });
+
+  it("führt ihn in der Zusammenfassung getrennt von „beginnt erst später“", () => {
+    const text = auslassZusammenfassung([
+      { art: "beginnt_spaeterer_zyklus", beginn: "2027-01-11", zyklusBis: "2027-01-10" },
+      { art: "beginnt_spaeterer_zyklus", beginn: "2027-01-11", zyklusBis: "2027-01-10" },
+      { art: "beginnt_spaeter", beginn: "2027-02-01" },
+    ]);
+    expect(text).toBe("2 Abos beginnt erst in einem späteren Zyklus, 1 Abo beginnt erst später");
+  });
+});
+
+/**
+ * PROJ-107: Dieselbe Frage an einer Position, die schon im Entwurf steht.
+ *
+ * Seit die Kündigungsfrist entfallen ist, kann eine Kündigung bis zum letzten
+ * Tag des Zyklus eingehen — also auch noch, nachdem der Lauf für diesen Zyklus
+ * angelegt wurde. Die Seite des Laufs fragt deshalb dieselbe Funktion wie das
+ * Zusammenstellen; zweimal geschrieben wäre sie eine Falschaussage in
+ * Wartestellung.
+ */
+describe("PROJ-107: Wirkt eine gemerkte Änderung zu diesem Fälligkeitstag?", () => {
+  it("meldet die Kündigung, die genau zum Fälligkeitstag wirkt", () => {
+    expect(aenderungWirkt({ pending_status: "cancelled", pending_effective_date: FAELLIG }, FAELLIG)).toEqual(
+      { art: "aenderung_wirkt", was: "cancelled", ab: FAELLIG }
+    );
+  });
+
+  it("meldet die Pause genauso", () => {
+    expect(
+      aenderungWirkt({ pending_status: "paused", pending_effective_date: "2026-11-01" }, FAELLIG)
+    ).toMatchObject({ was: "paused" });
+  });
+
+  it("schweigt, wenn die Änderung erst danach wirkt", () => {
+    expect(
+      aenderungWirkt({ pending_status: "cancelled", pending_effective_date: "2026-11-17" }, FAELLIG)
+    ).toBeNull();
+  });
+
+  it("schweigt, wenn keine Änderung gemerkt ist", () => {
+    expect(aenderungWirkt({ pending_status: null, pending_effective_date: null }, FAELLIG)).toBeNull();
+  });
+
+  it("nennt eine unbekannte Art „unbekannt“ statt sie zu verschweigen", () => {
+    expect(
+      aenderungWirkt({ pending_status: "irgendwas", pending_effective_date: FAELLIG }, FAELLIG)
+    ).toMatchObject({ was: "unbekannt" });
+  });
+
+  it("gibt dasselbe wie auslassGrund — eine Regel, nicht zwei", () => {
+    const aboMitKuendigung = abo({ pending_status: "cancelled", pending_effective_date: FAELLIG });
+    expect(auslassGrund(aboMitKuendigung, FAELLIG, [], KEINE_FERIEN)).toEqual(
+      aenderungWirkt(aboMitKuendigung, FAELLIG)
+    );
   });
 });

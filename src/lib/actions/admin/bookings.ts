@@ -8,6 +8,7 @@ import { MAX_PRICE } from "@/lib/validations/booking";
 import { STAPEL_MAX } from "@/lib/bookings/stapel";
 import { gutscheinNochGueltig, introMerker, zuRabattart } from "@/lib/gutscheine/rabattart";
 import { heuteInWien } from "@/lib/constants/zeitzone";
+import { ladeNaechstenZyklus, ladeZyklusFuer } from "@/lib/sepa/zyklus";
 
 export async function confirmRegularBooking(
   bookingId: string,
@@ -16,6 +17,11 @@ export async function confirmRegularBooking(
   const name = String(formData.get("name") ?? "").trim();
   const priceRaw = formData.get("price");
   const price = priceRaw === null || priceRaw === "" ? NaN : Number(priceRaw);
+  // PROJ-107: Ab welchem Zyklus der Beitrag fällig wird. Fehlt das Feld, gilt
+  // der laufende Zyklus — das ist die Regel aus der Spezifikation (voller
+  // Beitrag für den Zyklus des Einstiegs) und zugleich das bisherige
+  // Verhalten, damit ältere Aufrufe gleich bleiben.
+  const beitragAb = formData.get("beitrag_ab") === "naechster" ? "naechster" : "laufend";
 
   if (!name) {
     return { error: "Name ist erforderlich" };
@@ -68,6 +74,32 @@ export async function confirmRegularBooking(
   //
   // Dass der Code nur einmal als eingeloest zaehlt, bleibt richtig und bleibt
   // Sache der Datenbank. Wer einen Rabatt gewaehrt, beendet ihn auch.
+  // PROJ-107: Das Ankerdatum entscheidet, ab welchem Zyklus eingezogen wird.
+  //
+  // Der Folgezyklus wird **hier** gelesen und nicht vom Bildschirm
+  // mitgeschickt: Ein Datum aus dem Formular wäre eine Behauptung des Browsers
+  // über Geld. Ist keiner eingetragen, bricht das Bestätigen ab, statt
+  // stillschweigend auf den laufenden Zyklus zurückzufallen — das wäre der
+  // Beitrag, den der Betreiber gerade abgewählt hat.
+  let ankerdatum = booking.chosen_date;
+  if (beitragAb === "naechster") {
+    const laufend = await ladeZyklusFuer(supabase, booking.chosen_date);
+    if (!laufend) {
+      return {
+        error:
+          "Für den Einstiegstag ist kein Zahlungszyklus eingetragen — ohne ihn gibt es keinen nächsten.",
+      };
+    }
+    const folge = await ladeNaechstenZyklus(supabase, laufend.bis);
+    if (!folge) {
+      return {
+        error:
+          "Der nächste Zahlungszyklus ist noch nicht eingetragen — bitte zuerst unter Zyklen anlegen.",
+      };
+    }
+    ankerdatum = folge.von;
+  }
+
   const gutschein = booking.coupons;
   const intro =
     gutschein !== null && gutscheinNochGueltig(gutschein, heuteInWien())
@@ -91,7 +123,7 @@ export async function confirmRegularBooking(
       course_id: booking.desired_plan === "single_course" ? booking.course_id : null,
       dance_style_id:
         booking.desired_plan === "style_pass" ? (booking.courses?.dance_style_id ?? null) : null,
-      cycle_anchor_date: booking.chosen_date,
+      cycle_anchor_date: ankerdatum,
       // PROJ-102: Das Abo merkt sich, dass es zum Studierendenpreis läuft —
       // sonst wüsste später niemand, dass dieser Rabatt mit 28 endet. Das
       // Kennzeichen an der Anfrage ist seit PROJ-101 altersgeprüft.
