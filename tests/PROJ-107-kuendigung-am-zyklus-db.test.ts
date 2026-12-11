@@ -37,9 +37,14 @@ const PASSWORT = "CorrectPassword123!";
 
 const marke = Date.now();
 const KUNDE = `proj107k-${marke}@viennasalsastudio.test`;
+// Ein zweiter Kunde. Mit nur einem waere „fuer alle gemeinsam“ (PROJ-107 B4)
+// nicht geprueft: Ein Fehler, der das Fenster am Konto statt am Zyklus
+// festmacht, waere unsichtbar, solange alle Abos demselben Konto gehoeren.
+const KUNDE_B = `proj107kb-${marke}@viennasalsastudio.test`;
 
 let service: SupabaseClient;
 let alsKunde: SupabaseClient;
+let alsKundeB: SupabaseClient;
 let heute = "";
 
 const abos: string[] = [];
@@ -65,8 +70,8 @@ type Fenster = {
   frist_abgelaufen: boolean;
 };
 
-async function fenster(aboId: string): Promise<Fenster> {
-  const { data, error } = await alsKunde.rpc("abo_kuendigungsfenster", {
+async function fenster(aboId: string, client: SupabaseClient = alsKunde): Promise<Fenster> {
+  const { data, error } = await client.rpc("abo_kuendigungsfenster", {
     p_subscription_id: aboId,
   });
   if (error || !data?.[0]) throw new Error(`PROJ-107 Fenster: ${error?.message}`);
@@ -125,6 +130,16 @@ beforeAll(async () => {
   konten.push(konto.user.id);
 
   alsKunde = await angemeldetAls(URL, ANON, KUNDE, PASSWORT);
+
+  const { data: kontoB, error: kontoBFehler } = await service.auth.admin.createUser({
+    email: KUNDE_B,
+    password: PASSWORT,
+    email_confirm: true,
+  });
+  if (kontoBFehler || !kontoB.user) throw new Error(`PROJ-107 Konto B: ${kontoBFehler?.message}`);
+  konten.push(kontoB.user.id);
+
+  alsKundeB = await angemeldetAls(URL, ANON, KUNDE_B, PASSWORT);
 });
 
 afterAll(async () => {
@@ -216,5 +231,106 @@ describe("PROJ-107: Ohne eingetragenen Zyklus gilt die Rechnung aus PROJ-96", ()
     // widerspricht.
     expect(f.wirksam_zum >= f.zyklusschluss).toBe(true);
     expect(f.frist_abgelaufen).toBe(f.wirksam_zum > f.zyklusschluss);
+  });
+});
+
+describe("PROJ-107: Verschiebt der Betreiber das Zyklusende, verschiebt es sich fuer alle", () => {
+  /**
+   * Die beiden offenen Bedingungen aus Stufe 2, dort wo sie entstehen.
+   *
+   * B3: „Der Betreiber verschiebt ein kuenftiges Zyklusende, dann nennt das
+   * Profil das verschobene Datum“ — hier geprueft an der Auskunft, aus der das
+   * Profil seinen Satz baut. Dass der Satz im Profil wirklich daraus entsteht,
+   * prueft tests/PROJ-107-kuendigung-im-profil.spec.ts im Browser.
+   *
+   * B4: „Das Studio schliesst fuer eine Woche, dann verschieben sich Einzug und
+   * Kuendigungsfrist fuer alle gemeinsam“ — die Haelfte mit dem Einzug steht
+   * als Einheitentest in src/lib/sepa/ausgelassen.test.ts; hier geht es um die
+   * Kuendigung, und „fuer alle“ heisst: zwei Konten, drei Abos, drei
+   * verschiedene Beitrittstage, ein Datum.
+   */
+  it("nennt fuer jedes Abo dasselbe Ende — egal wann es beigetreten ist", async () => {
+    const frueh = await abo(konten[0], tagePlus(heute, -200));
+    const mitten = await abo(konten[0], tagePlus(heute, -3));
+    const anderesKonto = await abo(konten[1], tagePlus(heute, -40));
+    const bis = tagePlus(heute, 20);
+    const zyklus = await legeZyklusAn(tagePlus(heute, -7), bis);
+    try {
+      const a = await fenster(frueh);
+      const b = await fenster(mitten);
+      const c = await fenster(anderesKonto, alsKundeB);
+      for (const [name, f] of [["frueh", a], ["mitten", b], ["Konto B", c]] as const) {
+        expect(f.zyklusschluss, `Zyklusschluss ${name}`).toBe(bis);
+        expect(f.wirksam_zum, `wirksam_zum ${name}`).toBe(tagePlus(heute, 21));
+        expect(f.frist_abgelaufen, `frist_abgelaufen ${name}`).toBe(false);
+      }
+    } finally {
+      await entferneZyklus(zyklus);
+    }
+  });
+
+  it("nennt nach dem Verschieben das neue Ende, fuer beide Konten zugleich", async () => {
+    const eines = await abo(konten[0], tagePlus(heute, -200));
+    const anderes = await abo(konten[1], tagePlus(heute, -3));
+    const vorher = tagePlus(heute, 20);
+    // Eine Schliesswoche: sieben Tage spaeter. Geaendert wird **eine** Zeile.
+    const nachher = tagePlus(heute, 27);
+    const zyklus = await legeZyklusAn(tagePlus(heute, -7), vorher);
+    try {
+      expect((await fenster(eines)).zyklusschluss).toBe(vorher);
+      expect((await fenster(anderes, alsKundeB)).zyklusschluss).toBe(vorher);
+
+      const { error } = await service
+        .from("billing_cycles")
+        .update({ ends_on: nachher })
+        .eq("id", zyklus);
+      // In diesem Zyklus wurde nicht eingezogen — das Verschieben ist erlaubt.
+      // Waere es abgelehnt, stuende die Bedingung B3 nicht nur ungeprueft da,
+      // sondern waere unerfuellbar.
+      expect(error, `Verschieben abgelehnt: ${error?.message}`).toBeNull();
+
+      const a = await fenster(eines);
+      const b = await fenster(anderes, alsKundeB);
+      expect(a.zyklusschluss).toBe(nachher);
+      expect(b.zyklusschluss).toBe(nachher);
+      expect(a.wirksam_zum).toBe(tagePlus(heute, 28));
+      expect(b.wirksam_zum).toBe(tagePlus(heute, 28));
+      // Keine Frist davor, auch nach dem Verschieben nicht.
+      expect(a.frist).toBe(nachher);
+      expect(a.frist_abgelaufen).toBe(false);
+    } finally {
+      await entferneZyklus(zyklus);
+    }
+  });
+
+  it("schreibt beim Kuendigen nach dem Verschieben das neue Datum an das Abo", async () => {
+    const aboId = await abo(konten[0], tagePlus(heute, -10));
+    const vorher = tagePlus(heute, 20);
+    const nachher = tagePlus(heute, 27);
+    const zyklus = await legeZyklusAn(tagePlus(heute, -7), vorher);
+    try {
+      const { error: schiebFehler } = await service
+        .from("billing_cycles")
+        .update({ ends_on: nachher })
+        .eq("id", zyklus);
+      expect(schiebFehler).toBeNull();
+
+      const { error } = await alsKunde.rpc("self_schedule_subscription_change", {
+        p_subscription_id: aboId,
+        p_new_pending_status: "cancelled",
+      });
+      expect(error).toBeNull();
+
+      const { data } = await service
+        .from("subscriptions")
+        .select("pending_effective_date")
+        .eq("id", aboId)
+        .single();
+      // Der Tag nach dem **verschobenen** Ende. Stuende hier der Tag nach dem
+      // alten Ende, haette der Kunde eine Woche bezahlt, die es nicht gab.
+      expect(data?.pending_effective_date).toBe(tagePlus(heute, 28));
+    } finally {
+      await entferneZyklus(zyklus);
+    }
   });
 });

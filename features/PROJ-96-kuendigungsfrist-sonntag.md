@@ -2,7 +2,39 @@
 
 ## Status: Deployed
 **Created:** 2026-11-04
-**Last Updated:** 2026-11-05
+**Last Updated:** 2026-12-11 (Nachtrag: der Dialog nannte das Ende einen Tag zu spät)
+
+## Nachtrag 2026-12-11 — der Bestätigungsdialog war um einen Tag daneben
+
+Aufgefallen bei PROJ-107. Der Dialog sagt „Dein Abo läuft bis {date} weiter und
+endet dann“ und wurde mit `wirksamZum` gefüllt — dem **ersten** Tag, den das Abo
+nicht mehr abdeckt. Der Satz nennt aber den **letzten**, den es noch abdeckt.
+Angekündigt wurde das Ende damit einen Tag zu spät, und zwar auf beiden Wegen:
+mit eingetragenem Zyklus und auf dem Weg dieser Umsetzung.
+
+Die Zeile am Abo bleibt unverändert richtig: Dort steht „wirkt dann zum …“, und
+dafür ist `wirksamZum` das richtige Datum. Die beiden Sätze nennen jetzt
+absichtlich verschiedene Tage, einen Tag auseinander.
+
+| Teil | Wo |
+|---|---|
+| `tagDavor` — der Kalendertag davor, über eine lokale Date-Instanz | `src/lib/scheduling/dates.ts` |
+| Fünf Prüfungen (Monatsanfang, Schalttag, beide Zeitumstellungen) | `src/lib/scheduling/dates.test.ts` |
+| Letzter abgedeckter Tag im Dialog: `zyklusschluss ?? tagDavor(wirksamZum)` | `src/components/subscription/my-subscriptions-section.tsx` |
+| Zusicherung nachgezogen, mit Gegenprobe auf das alte Datum | `tests/PROJ-96-kuendigungsfrist.spec.ts` |
+
+Zwei Daten, weil die Datenbank auf den beiden Wegen Verschiedenes meint: Mit
+eingetragenem Zyklus ist `zyklusschluss` der letzte abgedeckte Tag, auf dem Weg
+dieser Umsetzung der erste **nicht** abgedeckte. Eine einzige Formel wäre auf
+einem der beiden Wege falsch gewesen.
+
+`tagDavor` rechnet nicht in Millisekunden: Am Tag der Zeitumstellung hat die
+Nacht in Wien 23 Stunden, und ein Abzug von 24 h landet auf dem falschen Tag.
+Die Prüfung deckt beide Umstellungen ab.
+
+**Überholte Zusicherung in dieser Datei:** Die Prüfung hiess
+~~„Der Kündigen-Dialog nennt dasselbe Datum“~~ — das war genau der Fehler. Sie
+heisst jetzt „… nennt den letzten Tag, den das Abo noch abdeckt“.
 
 ## Dependencies
 - Requires: PROJ-9 (Abo-Selbstbedienung) — Pausieren und Kündigen im Profil, `self_schedule_subscription_change`

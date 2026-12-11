@@ -19,7 +19,7 @@ import type { MyTicketRow } from "@/components/tickets/my-tickets-section";
 import { createClient } from "@/lib/supabase/server";
 import { upcomingOccurrences, daysUntil } from "@/lib/scheduling/dates";
 import { heuteInWien } from "@/lib/constants/zeitzone";
-import { ladeZyklusFuer } from "@/lib/sepa/zyklus";
+import { ausEingetragenemZyklus } from "@/lib/subscriptions/kuendigungsfenster";
 import { BOOKING_CANCELLATION_LEAD_DAYS } from "@/lib/constants/booking";
 import { TICKET_CANCELLATION_LEAD_DAYS } from "@/lib/constants/events";
 import type { ProfileInput } from "@/lib/validations/auth";
@@ -240,21 +240,18 @@ export default async function ProfilePage() {
   // **keine Frist** mehr — eine Kuendigung bis zum letzten Tag wirkt zum Ende
   // dieses Zyklus. Der Text sagt dann das Zyklusende und nicht einen Stichtag.
   //
-  // Ausdruecklich gefragt und nicht aus dem Fenster erraten: Die Antwort der
-  // Datenbank laesst sich zwar auseinanderrechnen (im Zyklusfall liegt
-  // `wirksam_zum` einen Tag nach dem Schluss), aber das waere eine Behauptung
-  // ueber SQL, die beim naechsten Umbau still falsch wird.
+  // BERICHTIGT am 2026-12-11: Hier stand `ladeZyklusFuer(supabase, heute)` mit
+  // der Begruendung, eine Ableitung aus dem Fenster waere eine Behauptung ueber
+  // SQL. Die Begruendung stimmt, die Abfrage war aber von Anfang an wirkungslos:
+  // `billing_cycles` liest nur die Verwaltung, und das ist Absicht. Fuer einen
+  // Kunden kam immer eine leere Antwort ohne Fehler zurueck — die Seite fiel
+  // also fuer **jeden** Kunden still auf den Fristsatz zurueck, auch mit
+  // eingetragenem Zyklus. Ein Hinweis, der nie erschien.
   //
-  // Ein Lesefehler faellt auf die aeltere Fassung mit Frist zurueck — die ist
-  // ueberholt, aber nicht falsch erfunden. Die Seite bleibt benutzbar; das ist
-  // dieselbe Linie wie beim Fenster selbst ein paar Zeilen weiter unten.
-  let zyklusHeute: Awaited<ReturnType<typeof ladeZyklusFuer>> = null;
-  try {
-    zyklusHeute = await ladeZyklusFuer(supabase, heuteInWien());
-  } catch (fehler) {
-    console.error("PROJ-107: Zyklus fuer heute nicht lesbar", fehler);
-  }
-
+  // Jetzt entscheidet `ausEingetragenemZyklus` aus der Antwort, die der Kunde
+  // ohnehin bekommt. Die Ableitung steht an einer Stelle, ist geprueft und
+  // deckungsgleich mit den beiden SQL-Zweigen; die Begruendung dort nennt auch
+  // den Weg, sie wieder loszuwerden.
   const kuendigungsfenster = new Map<
     string,
     { frist: string; wirksamZum: string; fristAbgelaufen: boolean; zyklusschluss: string | null }
@@ -277,7 +274,7 @@ export default async function ProfilePage() {
       fristAbgelaufen: fenster[0].frist_abgelaufen,
       // PROJ-107: Nur gesetzt, wenn ein Zyklus eingetragen ist. `null` heisst
       // Rueckfallweg — dort gilt die Frist aus PROJ-96 weiter.
-      zyklusschluss: zyklusHeute ? fenster[0].zyklusschluss : null,
+      zyklusschluss: ausEingetragenemZyklus(fenster[0]) ? fenster[0].zyklusschluss : null,
     });
   }
 

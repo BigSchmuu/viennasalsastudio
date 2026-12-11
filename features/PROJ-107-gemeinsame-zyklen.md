@@ -1,8 +1,8 @@
 # PROJ-107: Ein gemeinsamer Zahlungszyklus für alle, eingetragen statt gerechnet
 
-## Status: In Progress
+## Status: Approved
 **Created:** 2026-11-17
-**Last Updated:** 2026-11-19 (Zykluslänge, in Test und Produktion eingespielt)
+**Last Updated:** 2026-12-11 (Stufe 2 vollständig: die sieben offenen Bedingungen haben Belege)
 
 ## Dependencies
 - Requires: PROJ-7 (SEPA-Lastschrift) — der Lauf, der künftig am Zyklus hängt
@@ -124,21 +124,21 @@ Abbuchung statt am Zyklus des Studios.
 - [x] Angenommen ein Abo wurde in diesem Zyklus schon eingezogen, wenn der Betreiber einen zweiten Lauf im selben Zyklus anlegt, dann steht das Abo unter „Nicht aufgenommen" mit dem Grund „In diesem Zyklus schon eingezogen am [Datum]"
 - [x] Angenommen ein Abo wurde im **vorigen** Zyklus eingezogen, wenn ein Lauf im neuen Zyklus angelegt wird, dann ist das Abo darin — unabhängig davon, wie viele Tage dazwischen liegen
 - [x] Angenommen für den Fälligkeitstag ist kein Zyklus eingetragen, wenn ein Lauf angelegt wird, dann gilt die bisherige Vier-Wochen-Regel und der Betreiber wird darauf hingewiesen
-- [ ] Angenommen ein Abo beginnt erst in einem späteren Zyklus, wenn ein Lauf angelegt wird, dann steht es unter „Nicht aufgenommen" mit diesem Grund
+- [x] Angenommen ein Abo beginnt erst in einem späteren Zyklus, wenn ein Lauf angelegt wird, dann steht es unter „Nicht aufgenommen" mit diesem Grund — Einheitentest + E2E
 
 ### Stufe 2 — der Rest
 
 - [x] Angenommen ein Kunde kündigt an einem Tag innerhalb des laufenden Zyklus, wenn er bestätigt, dann wirkt die Kündigung zum Ende genau dieses Zyklus, und dieses Datum steht in der Tabelle der Zyklen
 - [x] Angenommen ein Kunde kündigt am letzten Tag des Zyklus, wenn er bestätigt, dann wirkt sie noch zum Ende dieses Zyklus
-- [ ] Angenommen im Profil wird die Kündigung angeboten, wenn der Kunde sie öffnet, dann ist von keiner Frist mehr die Rede — genannt wird der letzte Tag des laufenden Zyklus
-- [ ] Angenommen der Betreiber hat für den neuen Zyklus schon einen Lauf angelegt, wenn ein Kunde danach noch rechtzeitig kündigt, dann steht seine Position noch im Entwurf und muss entfernt werden — die Verwaltung weist im Entwurf darauf hin
-- [ ] Angenommen der Betreiber verschiebt ein künftiges Zyklusende, wenn ein Kunde danach kündigt, dann nennt das Profil das verschobene Datum
+- [x] Angenommen im Profil wird die Kündigung angeboten, wenn der Kunde sie öffnet, dann ist von keiner Frist mehr die Rede — genannt wird der letzte Tag des laufenden Zyklus — E2E, mit Gegenprobe auf den alten Fristsatz
+- [x] Angenommen der Betreiber hat für den neuen Zyklus schon einen Lauf angelegt, wenn ein Kunde danach noch rechtzeitig kündigt, dann steht seine Position noch im Entwurf und muss entfernt werden — die Verwaltung weist im Entwurf darauf hin — E2E, samt dem Entfernen
+- [x] Angenommen der Betreiber verschiebt ein künftiges Zyklusende, wenn ein Kunde danach kündigt, dann nennt das Profil das verschobene Datum — DB-Test + E2E (Datum lesen, verschieben, neu laden)
 - [x] Angenommen ein Kunde wird im nächsten Zyklus zu alt für den Studierendenpreis, wenn die Ankündigung erzeugt wird, dann nennt sie denselben Zyklusbeginn, den die Zyklusliste nennt
 - [x] Angenommen für ein Abo wird eine Upgrade-Differenz berechnet, wenn der Zyklus schon abgebucht ist, dann richtet sich die Rechnung nach dem eingetragenen Zyklus
 - [x] Angenommen eine Rechnung entsteht für einen Abobeitrag, wenn der Kunde sie öffnet, dann nennt die Position den Zeitraum, für den gezahlt wurde
-- [ ] Angenommen das Studio schließt für eine Woche, wenn der Betreiber das Zyklusende entsprechend später ansetzt, dann verschieben sich Einzug und Kündigungsfrist für alle gemeinsam
-- [ ] Angenommen ein Abo wird mitten im Zyklus angelegt und der Betreiber wählt „laufender Zyklus", wenn der Lauf angelegt wird, dann steht der volle Beitrag darin
-- [ ] Angenommen er wählt „nächster Zyklus", wenn der Lauf für den laufenden angelegt wird, dann ist das Abo nicht darin
+- [x] Angenommen das Studio schließt für eine Woche, wenn der Betreiber das Zyklusende entsprechend später ansetzt, dann verschieben sich Einzug und Kündigungsfrist für alle gemeinsam — Einheitentest (Einzug) + DB-Test (zwei Konten, drei Beitrittstage, ein Datum)
+- [x] Angenommen ein Abo wird mitten im Zyklus angelegt und der Betreiber wählt „laufender Zyklus", wenn der Lauf angelegt wird, dann steht der volle Beitrag darin — E2E über Dialog und Lauf
+- [x] Angenommen er wählt „nächster Zyklus", wenn der Lauf für den laufenden angelegt wird, dann ist das Abo nicht darin — E2E, mit dem Grund daneben
 
 ## Edge Cases
 
@@ -194,6 +194,12 @@ Abbuchung statt am Zyklus des Studios.
       Vorgeschlagen war eine Woche vorher. → **Entschieden: keine Frist. Eine Kündigung bis
       zum letzten Tag des Zyklus wirkt zum Ende dieses Zyklus.** Der Fristbegriff aus
       PROJ-96 entfällt damit ganz (2026-11-17).
+- [ ] Soll `abo_kuendigungsfenster` selbst sagen, welchen Weg es ging? Heute leitet
+      `ausEingetragenemZyklus` das aus den vier Feldern ab — deckungsgleich, aber eine
+      Abhängigkeit von zwei SQL-Zweigen. Vorschlag: eine fünfte Spalte `aus_zyklus boolean`
+      in der Funktion, dann ist die Ableitung eine Zeile kürzer und kann nicht driften. Aufgekommen
+      am 2026-12-11, weil der Vorgänger — die Zyklustabelle direkt zu fragen — für Kunden
+      an der Leseregel scheiterte und still nichts lieferte.
 - [ ] `src/lib/supabase/types.ts` ist für `billing_cycles` und `cycle_id` **von Hand**
       ergänzt, weil der MCP-Zugang zum Neugenerieren die ganze Sitzung abgewiesen wurde. Beim
       nächsten echten Generieren prüfen, insbesondere ob der Verweis vom Lauf auf den Zyklus
@@ -243,6 +249,8 @@ Abbuchung statt am Zyklus des Studios.
 | Der Zustand einer Zyklus-Zeile wird abgeleitet, nicht gespeichert | Eine gespeicherte Markierung könnte veralten | 2026-11-17 |
 | Eigene Seite „Zyklen", Vorschau auf der Lastschriften-Seite; Lauf anlegen über Zyklus-Auswahl mit vorbelegtem, änderbarem Fälligkeitstag | Betreiberentscheidung 2026-11-17: Der Zyklus trägt auch Fristen und Preisankündigungen, gehört also nicht unter „Lastschriften"; der Fälligkeitstag ist ein Bankdatum und muss um einen Tag verschiebbar bleiben | 2026-11-17 |
 | Keine neuen Fremdpakete | Liste, Formular und Auswahl entstehen aus vorhandenen Bausteinen; Vorbild ist die Ferien-Verwaltung | 2026-11-17 |
+| Das Profil leitet „mit Zyklus“ aus dem Kündigungsfenster ab, statt die Zyklustabelle zu fragen | Die direkte Abfrage konnte nie funktionieren: Auf `billing_cycles` liest nur die Verwaltung, und das ist Absicht. Für Kunden kam eine leere Antwort **ohne Fehler** — die Seite fiel still auf den Fristsatz zurück. Die Ableitung steht an einer Stelle, ist geprüft und unterscheidet alle drei Zweige eindeutig; der naheliegende Vergleich `frist === zyklusschluss` läge an jedem siebten Datum daneben | 2026-12-11 |
+| Die Wahl des Zyklus beim Bestätigen setzt `cycle_anchor_date`, keine neue Spalte | Der Anker ist ohnehin das Beitrittsdatum; „Beitrag ab dem nächsten Zyklus“ ist genau ein späterer Beitritt. Eine eigene Spalte wäre eine zweite Wahrheit über dieselbe Sache | 2026-12-11 |
 
 ---
 <!-- Sections below are added by subsequent skills -->
@@ -332,6 +340,70 @@ Grenze, die nur einen SQLSTATE zeigt, hilft im Betrieb nicht.
 **Eingespielt:** Test am 2026-11-18, Produktion am 2026-11-19. Die Migration
 nennt vorhandene Zeilen außerhalb der Grenze beim Namen und bricht ab, statt
 halb durchzulaufen.
+
+## Umsetzung — Stufe 2, fünfter Teil: die Belege (2026-12-11)
+
+Die sieben offenen Bedingungen hatten Code, aber keine Prüfung. Jetzt haben
+sie eine — und beim Belegen fielen **drei Fehler** auf, von denen zwei den
+Kunden betrafen.
+
+| Teil | Wo |
+|---|---|
+| A1 / B5 / B6 / B2 im Browser: Dialogwahl, Lauf, ausgelassene Abos, Hinweis im Entwurf | `tests/PROJ-107-zyklus-im-lauf.spec.ts` (7) |
+| B1 / B3 im Browser: der Satz im Profil, das verschobene Ende, der Dialog | `tests/PROJ-107-kuendigung-im-profil.spec.ts` (4) |
+| B3 / B4 an der Datenbank: ein Datum für zwei Konten und drei Beitrittstage, und was das Verschieben daran ändert | `tests/PROJ-107-kuendigung-am-zyklus-db.test.ts` (+3) |
+| B4 am Einzug: eine Schliesswoche verschiebt die Sperre für alle, unabhängig vom Anker | `src/lib/sepa/ausgelassen.test.ts` (+5) |
+| Die Ableitung „mit Zyklus“, an einer Stelle und geprüft | `src/lib/subscriptions/kuendigungsfenster.ts` (+ Test, 5) |
+
+### Fehler 1: Der Hinweis im Profil erschien für niemanden
+
+Die Seite fragte `billing_cycles`, um zu wissen, ob ein Zyklus eingetragen ist.
+Auf dieser Tabelle liest **nur die Verwaltung**, und das ist Absicht (Migration
+20261117140000). Für jeden Kunden kam eine leere Antwort zurück — ohne Fehler,
+denn „keine Zeile“ ist kein Fehler. Die Seite fiel also still auf den alten
+Fristsatz zurück, und der neue Satz war unerreichbar.
+
+Die Lage ist genau die, vor der `.claude/rules/backend.md` warnt: Eine
+Leseregel, die nichts zurückgibt, sieht aus wie eine leere Welt. Aufgefallen ist
+es nur, weil der Browsertest den Satz wörtlich geprüft hat — der
+Einheitentest der Textbausteine war grün, und die Seite sah unauffällig aus.
+
+Jetzt leitet `ausEingetragenemZyklus` die Antwort aus dem Kündigungsfenster ab,
+das der Kunde ohnehin bekommt. Die Ableitung ist deckungsgleich mit den beiden
+SQL-Zweigen und unterscheidet alle drei Fälle eindeutig; der naheliegende
+Vergleich `frist === zyklusschluss` läge an jedem siebten Datum daneben, weil
+die Frist des Rückfallwegs auf einen Sonntag fällt und der Schluss manchmal auch.
+Dass die Funktion selbst sagen sollte, welchen Weg sie ging, steht als offene
+Frage.
+
+### Fehler 2: Der Bestätigungsdialog nannte das Ende einen Tag zu spät
+
+Eigener Nachtrag in PROJ-96, weil der Fehler beide Wege betraf und nicht erst
+mit den Zyklen entstand. Kurz: Der Dialog sagt „läuft bis … und endet dann“
+und braucht den letzten abgedeckten Tag, wurde aber mit dem
+Wirksamkeitsdatum gefüllt — dem ersten Tag danach.
+
+### Fehler 3: Eine Zusicherung in PROJ-96 schrieb den Fehler fest
+
+Die Prüfung hiess „Der Kündigen-Dialog nennt dasselbe Datum“ und bestand,
+weil beide Stellen dasselbe falsche Datum nannten. Zwei Angaben, die einander
+bestätigen, sind kein Beleg, wenn beide aus derselben Zahl kommen. Sie nennt
+jetzt beide Daten getrennt und prüft gegen, dass das frühere **nicht** im Dialog
+steht.
+
+### Was die Prüfungen aufräumen müssen
+
+Beide neuen Browserdateien legen Zyklen an, und eine davon einen, der **heute**
+umfasst — der gilt für das ganze Studio, solange er steht. Am 2026-12-10 verdarb
+genau so eine liegengebliebene Zeile fünfundzwanzig fremde Prüfungen. Deshalb
+dreimal Vorsorge: ein eigenes Konto mit eigenem Abo, Räumen auch beim **Start**
+(ein Rest aus einem abgebrochenen Lauf würde das Anlegen ablehnen), und eine
+Nachkontrolle nach dem Löschen. Geräumt wird nur, woran kein Lauf hängt; ein
+Zyklus mit Einzug ist echtes Geld und wird gemeldet, nicht angefasst.
+
+Dasselbe für den Entwurf: Er liegt in **2036**, wo sonst keine Prüfung arbeitet,
+und wird am Ende gelöscht und nachgezählt. Ein stehengebliebener Entwurf sperrt
+über die Vier-Wochen-Regel aus PROJ-70 fremde Suiten.
 
 ## Umsetzung — Stufe 2, vierter Teil: fertig (2026-11-18)
 
@@ -589,8 +661,61 @@ Rechnung lesen dann dieselbe Liste. Jede dieser Stellen rechnet heute selbst —
 ist also jeweils ein Ersetzen, kein Hinzufügen. Erst danach verschwinden die doppelten
 Fassungen, vor denen die Migration zu PROJ-96 im Kommentar warnt.
 
-## QA Test Results
-_To be added by /qa_
+## QA Test Results (2026-12-11)
+
+**Alle 24 Bedingungen erfüllt, kein offener Fehler.** Drei Fehler wurden beim
+Belegen gefunden und behoben, zwei davon beim Kunden sichtbar — ihre
+Beschreibung steht oben im fünften Teil.
+
+### Was geprüft wurde
+
+| Datei | Prüfungen | Art |
+|---|---|---|
+| `tests/PROJ-107-zyklen.spec.ts` | 14 | Browser: Liste, Formular, Vorschläge, Überschneidung, Lücke |
+| `tests/PROJ-107-zyklus-im-lauf.spec.ts` | 7 | Browser: Dialogwahl, Lauf, ausgelassene Abos, Hinweis im Entwurf |
+| `tests/PROJ-107-kuendigung-im-profil.spec.ts` | 4 | Browser: der Satz im Profil, verschobenes Ende, Dialog |
+| `tests/PROJ-107-zyklen-db.test.ts` | 16 | Datenbank: Regeln, Rechte, sechs Lagen der Überschneidung |
+| `tests/PROJ-107-kuendigung-am-zyklus-db.test.ts` | 7 | Datenbank: beide Wege, ein Datum für alle, Verschieben |
+| `tests/PROJ-107-leistungszeitraum-db.test.ts` | 4 | Datenbank: der Zeitraum auf der Rechnung |
+| `src/lib/sepa/ausgelassen.test.ts` | 58 | Einheiten: wer ausgelassen wird und warum |
+| `src/lib/sepa/zyklus-wahl.test.ts` | 10 | Einheiten: laufender oder nächster Zyklus |
+| `src/lib/subscriptions/kuendigungsfenster.test.ts` | 5 | Einheiten: welchen Weg das Fenster ging |
+
+### Ergebnis der Läufe
+
+| Lauf | Ergebnis |
+|---|---|
+| `npx vitest run src` | **1453 / 1453** in 107 Dateien |
+| Datenbanktests der drei PROJ-107-Dateien | **27 / 27** |
+| Die drei berührten Browserdateien, beide Geräte | **34 / 34** (8,8 min) |
+| `npx tsc --noEmit`, `npm run lint`, `npm run build` | sauber |
+
+Nach dem Lauf gegengeprüft: **keine** Zyklus-Zeile und **kein** Entwurf aus
+diesen Prüfungen in der Testdatenbank zurückgeblieben, keine Fixtures mit
+`E2E107`-Namen. Das ist hier kein Formalismus — ein Zyklus gilt für das ganze
+Studio, und eine liegengebliebene Zeile rechnet jedem fremden Test das
+Kündigungsfenster um.
+
+### Was ausdrücklich **nicht** geprüft ist
+
+- **Keine Migration nötig** für diesen Teil: `abo_kuendigungsfenster_intern`
+  liefert auf dem Zyklusweg schon `frist = zyklusschluss` und
+  `frist_abgelaufen = false`. „Keine Frist“ steht also seit dem 2026-11-17 in der
+  Datenbank; gefehlt hat nur, dass die Oberfläche es sagt.
+- **Der Stapelweg beim Bestätigen** (`bestaetigeBuchungenStapel`) bietet keine
+  Wahl des Zyklus und nimmt immer den laufenden — so entschieden am 2026-12-11.
+  Geprüft ist der einzelne Weg mit Dialog.
+- **Englisch im Profil**: Der Schlüssel `cancelCycleEnd` ist in beiden Sprachen
+  gesetzt, geprüft im Browser ist aber nur die deutsche Fassung. Die englische
+  Zeile des Rückfallwegs prüft PROJ-96 weiter.
+- **Die Ableitung `ausEingetragenemZyklus`** hängt an zwei SQL-Zweigen. Sie ist
+  deckungsgleich und geprüft, bleibt aber eine Abhängigkeit — siehe die offene
+  Frage dazu.
+
+### Verdikt
+
+**Auslieferbar.** Kein Fehler der Schwere Kritisch oder Hoch offen, keine
+Migration auszuspielen.
 
 ## Deployment
 _To be added by /deploy_

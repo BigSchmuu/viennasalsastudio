@@ -25,9 +25,17 @@ try {
  * Braucht die Migration 20261104160000_proj96_kuendigungsfrist.sql.
  *
  * NACHTRAG 2026-11-17 (PROJ-107): Die Frist gilt nur noch im Rückfallweg —
- * ohne eingetragenen Zahlungszyklus für den heutigen Tag. Mit Zyklus lautet
- * die Zeile „Kündigung oder Pause bis <Zyklusende> — wirkt dann zum Tag
- * danach", und der Satz im Profil stimmt für beide Wege unverändert.
+ * ohne eingetragenen Zahlungszyklus für den heutigen Tag. Diese Datei prüft
+ * deshalb **nur** den Rückfallweg; den Weg mit Zyklus prüft
+ * tests/PROJ-107-kuendigung-im-profil.spec.ts.
+ *
+ * NACHTRAG 2026-12-11 (PROJ-107): Zwei Berichtigungen an diesem Kopf. Mit
+ * eingetragenem Zyklus lautet die Zeile nicht mehr „Kündigung oder Pause bis
+ * …“, sondern nennt getrennt das Zyklusende und den Tag danach. Und der
+ * Dialog nennt **nicht** dasselbe Datum wie die Zeile: Er sagt „läuft bis …
+ * und endet dann“ und braucht dafür den letzten abgedeckten Tag, während die
+ * Zeile mit „wirkt dann zum …“ den ersten Tag danach nennt. Ein Tag
+ * Unterschied, und beide Daten gehören geprüft.
  */
 
 const CUSTOMER = { email: "e2e24-customer@viennasalsastudio.test", password: "CorrectPassword123!" };
@@ -179,7 +187,7 @@ test.describe("PROJ-96: Der Stichtag steht im Profil", () => {
     await expect(zeile).not.toContainText("abgelaufen");
   });
 
-  test("Der Kündigen-Dialog nennt dasselbe Datum", async ({ page }) => {
+  test("Der Kündigen-Dialog nennt den letzten Tag, den das Abo noch abdeckt", async ({ page }) => {
     const lage = ankerMit((frist) => frist >= heute);
     expect(lage).not.toBeNull();
     await ankerSetzen(lage!.anker);
@@ -192,8 +200,17 @@ test.describe("PROJ-96: Der Stichtag steht im Profil", () => {
     await karte.getByRole("button", { name: "Kündigen" }).click();
     await page.waitForTimeout(500);
 
+    // PROJ-107 (2026-12-11): Hier stand `lage!.schluss`, und das war um einen
+    // Tag daneben. `schluss` ist der erste Tag, den das Abo **nicht** mehr
+    // abdeckt — der Tag, zu dem die Kündigung wirkt und zu dem ohne sie der
+    // nächste Einzug käme. Der Dialog sagt aber „läuft bis … und endet dann“,
+    // und das ist der Tag davor.
     const dialog = page.getByRole("alertdialog");
-    await expect(dialog).toContainText(alsText(lage!.schluss, "de-AT"));
+    await expect(dialog).toContainText(alsText(tagePlus(lage!.schluss, -1), "de-AT"));
+    // Und das frühere Datum steht nicht mehr da. Ohne diese Zeile würde die
+    // Prüfung auch bestehen, wenn der Dialog beide Daten nennt — also wenn der
+    // Fehler noch da wäre und nur etwas Richtiges daneben.
+    await expect(dialog).not.toContainText(alsText(lage!.schluss, "de-AT"));
 
     // Abbrechen, nicht kündigen: Das Abo soll für die nächste Prüfung noch
     // aktiv und ohne geplante Änderung sein. Der Knopf heißt „Abo behalten“ —

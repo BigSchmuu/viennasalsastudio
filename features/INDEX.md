@@ -181,7 +181,7 @@
 | PROJ-105 | Ein widerrufenes Mandat bleibt sichtbar — und zieht nicht mehr ein | In Progress | [PROJ-105](../features/PROJ-105-mandat-widerrufen.md) | 2026-11-20 |
 | PROJ-106 | Verwerfen warnt vor Kündigungsdaten, denen die Abbuchung fehlt — **entfallen mit PROJ-107** (2026-11-19), Begründung dort | Entfallen | — | 2026-11-17 |
 
-| PROJ-107 | Ein gemeinsamer Zahlungszyklus für alle, eingetragen statt gerechnet | In Progress | [PROJ-107](../features/PROJ-107-gemeinsame-zyklen.md) | 2026-11-19 |
+| PROJ-107 | Ein gemeinsamer Zahlungszyklus für alle, eingetragen statt gerechnet | Approved | [PROJ-107](../features/PROJ-107-gemeinsame-zyklen.md) | 2026-11-19 |
 
 | PROJ-108 | Showgruppe — Namen eintragen, Beitrag abhaken | Deployed | [PROJ-108](../features/PROJ-108-showgruppe-beitragsliste.md) | 2026-12-03 |
 

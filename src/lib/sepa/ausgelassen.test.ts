@@ -499,3 +499,75 @@ describe("PROJ-107: Wirkt eine gemerkte Änderung zu diesem Fälligkeitstag?", (
     );
   });
 });
+
+describe("PROJ-107: Eine Schliesswoche verschiebt den Einzug fuer alle", () => {
+  // Die Woche vom 11. bis 17. Januar ist geschlossen. Der Betreiber setzt
+  // deshalb das Ende des laufenden Zyklus eine Woche spaeter an — **eine**
+  // Aenderung, eine Zeile in `billing_cycles`.
+  //
+  // Entscheidend ist, was der Aufrufer uebergibt: immer den Zyklus, in den der
+  // **Faelligkeitstag** fällt (`ladeZyklusFuer`). Vor dem Verschieben ist das
+  // am 14. Januar der Folgezyklus, nachher der laufende — und daran haengt
+  // alles Weitere.
+  const LAUFEND_KURZ: Zyklus = { id: "z1", von: "2026-11-30", bis: "2027-01-10" };
+  const FOLGE_FRUEH: Zyklus = { id: "z2", von: "2027-01-11", bis: "2027-02-07" };
+  const LAUFEND_VERLAENGERT: Zyklus = { id: "z1", von: "2026-11-30", bis: "2027-01-17" };
+  const FOLGE_SPAET: Zyklus = { id: "z2", von: "2027-01-18", bis: "2027-02-14" };
+  const EINGEZOGEN = [{ faellig: "2026-11-30", zyklusId: "z1" }];
+  // Der 14. Januar: vor dem Verschieben der vierte Tag des **naechsten**
+  // Zyklus, nachher noch im laufenden.
+  const DANACH = "2027-01-14";
+
+  it("zieht am 14. Januar ein, solange der laufende Zyklus am 10. endet", () => {
+    // Ohne diese Pruefung bewiese die naechste nichts: Ein Abo, das an diesem
+    // Tag ohnehin aussen bliebe, bliebe auch mit Schliessung aussen.
+    expect(auslassGrund(abo(), DANACH, EINGEZOGEN, KEINE_FERIEN, FOLGE_FRUEH)).toBeNull();
+  });
+
+  it("zieht am 14. Januar nicht mehr ein, wenn der Zyklus bis zum 17. laeuft", () => {
+    expect(auslassGrund(abo(), DANACH, EINGEZOGEN, KEINE_FERIEN, LAUFEND_VERLAENGERT)).toEqual({
+      art: "zyklus_eingezogen",
+      am: "2026-11-30",
+      zyklusBis: "2027-01-17",
+    });
+  });
+
+  it("nennt im Grund das verschobene Ende, nicht das alte", () => {
+    const grund = auslassGrund(abo(), DANACH, EINGEZOGEN, KEINE_FERIEN, LAUFEND_VERLAENGERT);
+    const text = auslassText(grund!);
+    expect(text).toContain("17.01.2027");
+    expect(text).not.toContain("10.01.2027");
+  });
+
+  it("gilt fuer jedes Abo gleich, egal wann es beigetreten ist", () => {
+    // Das ist der Kern von „fuer alle gemeinsam“: Der Anker spielt keine Rolle
+    // mehr. Vor PROJ-107 rechnete jedes Abo vier Wochen ab seinem eigenen
+    // letzten Einzug — eine Schliesswoche haette dann jedes Abo an einem
+    // anderen Tag getroffen.
+    for (const anker of ["2026-01-05", "2026-11-30", "2026-12-09", "2027-01-05"]) {
+      expect(
+        auslassGrund(
+          abo({ cycle_anchor_date: anker }),
+          DANACH,
+          EINGEZOGEN,
+          KEINE_FERIEN,
+          LAUFEND_VERLAENGERT
+        ),
+        `Anker ${anker}`
+      ).toMatchObject({ art: "zyklus_eingezogen" });
+    }
+  });
+
+  it("nimmt im naechsten Zyklus wieder ein — eine Woche spaeter als ohne Schliessung", () => {
+    // Der Folgezyklus beginnt am Tag nach dem verschobenen Ende. Erst dort
+    // kommt der Einzug wieder, und das ist die Verschiebung, die der Kunde
+    // merkt: am 11. Januar waere er ohne Schliessung gekommen, jetzt am 18.
+    expect(auslassGrund(abo(), "2027-01-11", EINGEZOGEN, KEINE_FERIEN, FOLGE_FRUEH)).toBeNull();
+    expect(auslassGrund(abo(), "2027-01-18", EINGEZOGEN, KEINE_FERIEN, FOLGE_SPAET)).toBeNull();
+    // Und dazwischen nicht: Der 11. Januar liegt nach dem Verschieben noch im
+    // laufenden Zyklus.
+    expect(
+      auslassGrund(abo(), "2027-01-11", EINGEZOGEN, KEINE_FERIEN, LAUFEND_VERLAENGERT)
+    ).toMatchObject({ art: "zyklus_eingezogen" });
+  });
+});
