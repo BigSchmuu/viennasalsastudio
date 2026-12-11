@@ -2,7 +2,7 @@
 
 ## Status: Deployed
 **Created:** 2026-11-17
-**Last Updated:** 2026-12-11 (in Produktion: Stufe 1, 2 und 3 — Stufe 3 mit Marke `v1.107.1-PROJ-107`)
+**Last Updated:** 2026-12-11 (in Produktion: Stufe 1, 2 und 3 — Stufe 3 mit Marke `v1.107.1-PROJ-107`, der Textnachtrag mit `v1.107.2-PROJ-107`)
 
 ## Dependencies
 - Requires: PROJ-7 (SEPA-Lastschrift) — der Lauf, der künftig am Zyklus hängt
@@ -923,6 +923,34 @@ Kündigungsfenster um.
 
 **Auslieferbar.** Kein Fehler der Schwere Kritisch oder Hoch offen, keine
 Migration auszuspielen.
+
+## Deployment — Textnachtrag (2026-12-11)
+
+| | |
+|---|---|
+| Stand | `5805411` |
+| Deploy | `dpl_EeNWTuDW8fqybvmG15qFohwoXQYn` |
+| Zeitpunkt | 2026-12-11, 21:21 Wiener Zeit |
+| Bauzeit | 55 Sekunden |
+| Adresse | https://app.viennasalsastudio.at |
+| Marke | `v1.107.2-PROJ-107` |
+
+Echter Git-Deploy: `app.viennasalsastudio.at` **und**
+`viennasalsastudio-git-main-vienna-salsa-studio.vercel.app` zeigen auf diesen
+Deploy. Keine Migration — die Änderung betrifft nur Text.
+
+### Nachgesehen in Produktion
+
+Beide Sprachfassungen der Seite wurden abgerufen und Wort für Wort geprüft:
+
+| Adresse | Ergebnis |
+|---|---|
+| `/faq` | 200. „letzten Tag des laufenden Zyklus" vorhanden (sichtbarer Text und `FAQPage`-Auszeichnung), „Sonntag der letzten Kurswoche" steht nur noch als Orientierung daneben |
+| `/en/faq` | 200. „last day of the current cycle" vorhanden, „Sunday of the last class week" nur noch als Orientierung |
+| beide | „dieselbe Frist", „same deadline", „ab dem Ende des nächsten", „at the end of the next one" kommen nirgends mehr vor |
+
+Keine Sprachvermischung: Die deutschen Formulierungen stehen nur auf `/faq`, die
+englischen nur auf `/en/faq`.
 
 ## Deployment — Stufe 3 (2026-12-11)
 
