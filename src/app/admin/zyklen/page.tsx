@@ -1,7 +1,9 @@
 import { createClient } from "@/lib/supabase/server";
-import { ladeFerien } from "@/lib/scheduling/ferien";
+import { ladeFerienMitNamen } from "@/lib/scheduling/ferien";
 import { heuteInWien } from "@/lib/constants/zeitzone";
 import { zyklusVorschlag } from "@/lib/sepa/zyklus-vorschlag";
+import { vorlauf } from "@/lib/zyklen/vorlauf";
+import { schliessungenImZyklus } from "@/lib/zyklen/schliessungen";
 import {
   ZyklenManager,
   type ZyklusZeile,
@@ -30,7 +32,10 @@ export default async function ZyklenPage() {
       ascending: false,
     }),
     supabase.from("sepa_collection_runs").select("cycle_id").not("cycle_id", "is", null),
-    ladeFerien(supabase),
+    // Mit Namen, denn die Liste zeigt jetzt an jeder Zeile, welche Schließung
+    // in ihrem Zeitraum steckt (PROJ-107 Stufe 3). Eine Abfrage für beides:
+    // Der Vorschlag braucht nur die Zeiträume und bekommt sie von hier.
+    ladeFerienMitNamen(supabase),
   ]);
 
   // Ein Lesefehler darf nicht als „noch kein Zyklus" durchgehen: Die Seite
@@ -43,6 +48,7 @@ export default async function ZyklenPage() {
   }
 
   const heute = heuteInWien();
+  const ferienZeitraeume = ferien.map(({ von, bis }) => ({ von, bis }));
   const laeufeJeZyklus = new Map<string, number>();
   for (const lauf of laeufeRes.data ?? []) {
     if (!lauf.cycle_id) continue;
@@ -70,21 +76,21 @@ export default async function ZyklenPage() {
       tage: tageZwischen(z.starts_on, z.ends_on) + 1,
       laeufe,
       zustand,
+      schliessungen: schliessungenImZyklus(z.starts_on, z.ends_on, ferien),
     };
   });
 
   // Die Liste ist absteigend sortiert, der jüngste Zyklus steht also vorn.
   const letztesEnde = zyklen[0]?.bis ?? null;
-  const vorschlag = zyklusVorschlag(letztesEnde, ferien, heute);
-  const vorlaufTage = letztesEnde ? tageZwischen(heute, letztesEnde) : null;
+  const vorschlag = zyklusVorschlag(letztesEnde, ferienZeitraeume, heute);
 
   return (
     <ZyklenManager
       zyklen={zyklen}
       vorschlag={vorschlag}
       letztesEnde={letztesEnde}
-      vorlaufTage={vorlaufTage}
-      ferien={ferien}
+      vorlauf={vorlauf(letztesEnde, heute)}
+      ferien={ferienZeitraeume}
     />
   );
 }

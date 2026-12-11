@@ -17,6 +17,8 @@ import {
   type UmstellungsZeile,
 } from "@/components/admin/analytics/studentenpreis-liste";
 import { readStudioPricing } from "@/lib/pricing";
+import { vorlauf, type Vorlauf } from "@/lib/zyklen/vorlauf";
+import { VorlaufHinweis } from "@/components/admin/zyklen/vorlauf-hinweis";
 import { heuteInWien, heuteAlsDatumInWien } from "@/lib/constants/zeitzone";
 
 const BIRTHDAY_WINDOW_DAYS = 7;
@@ -214,6 +216,27 @@ export default async function AdminDashboardPage({
   // Der Wiener Kalendertag, nicht der des Servers (UTC bei Vercel).
   const today = heuteAlsDatumInWien();
 
+  // PROJ-107 Stufe 3: Reicht der Vorlauf der eingetragenen Zyklen? Zyklen
+  // traegt der Betreiber von Hand ein; fehlt der naechste, faellt das sonst
+  // erst auf, wenn ihn etwas braucht — und dann greift ein Rueckfallweg, nicht
+  // eine Fehlermeldung.
+  //
+  // Ein Lesefehler darf **nicht** als „kein Zyklus eingetragen" durchgehen:
+  // Das waere die alarmierendste der drei Meldungen, und sie waere falsch.
+  // Dann steht hier nichts und der Fehler im Log. Dieselbe Lehre wie auf der
+  // Zyklen-Seite selbst (PROJ-107) und bei den Kuendigungen (PROJ-79).
+  let zyklusVorlauf: Vorlauf | null = null;
+  const letzterZyklusRes = await supabase
+    .from("billing_cycles")
+    .select("ends_on")
+    .order("ends_on", { ascending: false })
+    .limit(1);
+  if (letzterZyklusRes.error) {
+    console.error("Dashboard: letzter Zahlungszyklus", letzterZyklusRes.error);
+  } else {
+    zyklusVorlauf = vorlauf(letzterZyklusRes.data?.[0]?.ends_on ?? null, heuteInWien());
+  }
+
   // PROJ-102: Angekündigte Preisumstellungen und die Fälle, die sich nicht
   // beurteilen lassen. Zwei schmale Abfragen — ohne sie stünde beides nirgends.
   const [umstellungenRes, ohneDatumRes] = await Promise.all([
@@ -273,6 +296,12 @@ export default async function AdminDashboardPage({
         <h2 className="font-heading text-xl font-bold">Dashboard</h2>
         <p className="text-sm text-muted-foreground">Geschäftsüberblick über Umsatz, Auslastung und Kündigungen</p>
       </div>
+
+      {/* PROJ-107 Stufe 3: Ganz oben, weil es die Abrechnung aller Abos
+          betrifft und nur der Betreiber es beheben kann. Mit Link, denn die
+          Abhilfe liegt auf einer anderen Seite. Reicht der Vorlauf, erscheint
+          nichts. */}
+      <VorlaufHinweis vorlauf={zyklusVorlauf} mitLink />
 
       {/* PROJ-75: Vor den Kennzahlen. Umsatz und Trends schaut der Betreiber
           seltener an als die Kurse, die heute laufen. */}

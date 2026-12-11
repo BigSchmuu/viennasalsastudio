@@ -3,6 +3,9 @@
 import { useState, useTransition } from "react";
 import { legeZyklusAn, aendereZyklus, entferneZyklus } from "@/lib/actions/admin/zyklen";
 import { endeZu, luecke } from "@/lib/sepa/zyklus-vorschlag";
+import type { Vorlauf } from "@/lib/zyklen/vorlauf";
+import type { Schliessung } from "@/lib/zyklen/schliessungen";
+import { VorlaufHinweis } from "@/components/admin/zyklen/vorlauf-hinweis";
 import type { Ferienzeitraum } from "@/lib/scheduling/dates";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -48,6 +51,10 @@ export type ZyklusZeile = {
   tage: number;
   laeufe: number;
   zustand: ZyklusZustand;
+  /** Die Schließungen, die in diesen Zeitraum fallen — Lesehilfe, PROJ-107
+   *  Stufe 3. Leer heisst: keine eingetragen, und dann steht an der Zeile
+   *  auch nichts. */
+  schliessungen: Schliessung[];
 };
 
 export type Vorschlag = {
@@ -88,13 +95,13 @@ export function ZyklenManager({
   zyklen,
   vorschlag,
   letztesEnde,
-  vorlaufTage,
+  vorlauf,
   ferien,
 }: {
   zyklen: ZyklusZeile[];
   vorschlag: Vorschlag;
   letztesEnde: string | null;
-  vorlaufTage: number | null;
+  vorlauf: Vorlauf | null;
   ferien: Ferienzeitraum[];
 }) {
   const [fehler, setFehler] = useState<string | null>(null);
@@ -176,15 +183,9 @@ export function ZyklenManager({
         </Alert>
       )}
 
-      {vorlaufTage !== null && vorlaufTage < 28 && (
-        <Alert data-testid="zyklen-vorlauf-warnung">
-          <AlertDescription>
-            Der letzte eingetragene Zyklus endet am {formatDate(letztesEnde!)} — das sind nur{" "}
-            {vorlaufTage} {vorlaufTage === 1 ? "Tag" : "Tage"} Vorlauf. Trage den nächsten ein,
-            bevor er beginnt: Für einen Fälligkeitstag ohne Zyklus gilt die alte Vier-Wochen-Regel.
-          </AlertDescription>
-        </Alert>
-      )}
+      {/* PROJ-107 Stufe 3: Derselbe Hinweis wie im Dashboard, aus derselben
+          Quelle. Hier ohne Link — man ist schon da. */}
+      <VorlaufHinweis vorlauf={vorlauf} />
 
       <form action={anlegen} className="rounded-md border p-4 space-y-3">
         <p className="text-sm font-medium">Nächsten Zyklus anlegen</p>
@@ -266,6 +267,24 @@ export function ZyklenManager({
               <TableRow key={z.id}>
                 <TableCell className="font-medium">
                   {formatDate(z.von)} – {formatDate(z.bis)}
+                  {/* PROJ-107 Stufe 3: Warum dieser Zyklus so lang ist. Wer
+                      42 Tage sieht und die Schließwoche nicht, muss auf einer
+                      anderen Seite nachsehen, um seine eigene Eingabe zu
+                      verstehen. Ohne Schließung steht hier nichts — ein leerer
+                      Platzhalter wäre eine Zeile Lärm in jeder Zeile. */}
+                  {z.schliessungen.length > 0 && (
+                    <span
+                      className="mt-1 block text-xs font-normal text-muted-foreground"
+                      data-testid="zyklus-schliessungen"
+                    >
+                      {z.schliessungen.map((s) => (
+                        <span key={`${s.name}-${s.von}`} className="block">
+                          {s.name}: {formatDate(s.von)}
+                          {s.bis !== s.von && <> – {formatDate(s.bis)}</>}
+                        </span>
+                      ))}
+                    </span>
+                  )}
                 </TableCell>
                 <TableCell className="tabular-nums">{z.tage}</TableCell>
                 <TableCell>

@@ -2,7 +2,7 @@
 
 ## Status: Deployed
 **Created:** 2026-11-17
-**Last Updated:** 2026-12-11 (in Produktion, Stufe 2 vollständig; Stufe 3 entschieden, erster Teil gebaut)
+**Last Updated:** 2026-12-11 (in Produktion, Stufe 2 vollständig; Stufe 3 gebaut und in der Testdatenbank geprüft, Produktion offen)
 
 ## Dependencies
 - Requires: PROJ-7 (SEPA-Lastschrift) — der Lauf, der künftig am Zyklus hängt
@@ -140,30 +140,30 @@ Abbuchung statt am Zyklus des Studios.
 - [x] Angenommen ein Abo wird mitten im Zyklus angelegt und der Betreiber wählt „laufender Zyklus", wenn der Lauf angelegt wird, dann steht der volle Beitrag darin — E2E über Dialog und Lauf
 - [x] Angenommen er wählt „nächster Zyklus", wenn der Lauf für den laufenden angelegt wird, dann ist das Abo nicht darin — E2E, mit dem Grund daneben
 
-### Stufe 3 — entschieden am 2026-12-11, noch nicht gebaut
+### Stufe 3 — entschieden und gebaut am 2026-12-11
 
 Zwei Punkte aus den offenen Fragen, beide vom Betreiber bejaht. Sie ändern nichts an der
 Abrechnung, sondern daran, dass der Betreiber rechtzeitig sieht, was er von Hand eintragen
 muss — und warum er es so einträgt.
 
-- [ ] Angenommen der letzte eingetragene Zyklus endet in weniger als vier Wochen, wenn der Betreiber das Dashboard öffnet, dann steht dort ein Hinweis, der das Enddatum nennt und zur Zyklen-Seite führt
-- [ ] Angenommen der letzte eingetragene Zyklus endet später als in vier Wochen, wenn der Betreiber das Dashboard öffnet, dann steht dort kein Hinweis — Gegenprobe, damit der Hinweis nicht dauerhaft mitläuft und dadurch unsichtbar wird
-- [ ] Angenommen es ist überhaupt kein Zyklus eingetragen, wenn der Betreiber das Dashboard öffnet, dann steht der Hinweis ebenfalls — das ist der schlimmere Fall, nicht der harmlosere
-- [ ] Angenommen für den Zeitraum eines Zyklus sind Schließungen eingetragen, wenn der Betreiber die Zyklen-Seite öffnet, dann sieht er sie an der betroffenen Zeile, mit Datum und Bezeichnung
-- [ ] Angenommen für einen Zyklus ist keine Schließung eingetragen, wenn der Betreiber die Zyklen-Seite öffnet, dann steht an der Zeile nichts dazu — kein leerer Platzhalter
-- [ ] Angenommen die Ferien stehen auf der Zyklen-Seite, wenn der Betreiber sie dort anklickt, dann ändert sich nichts — die Anzeige ist Lesehilfe, bearbeitet wird weiterhin in der Ferien-Verwaltung
+- [x] Angenommen der letzte eingetragene Zyklus endet in weniger als vier Wochen, wenn der Betreiber das Dashboard öffnet, dann steht dort ein Hinweis, der das Enddatum nennt und zur Zyklen-Seite führt
+- [x] Angenommen der letzte eingetragene Zyklus endet später als in vier Wochen, wenn der Betreiber das Dashboard öffnet, dann steht dort kein Hinweis — Gegenprobe, damit der Hinweis nicht dauerhaft mitläuft und dadurch unsichtbar wird
+- [x] Angenommen es ist überhaupt kein Zyklus eingetragen, wenn der Betreiber das Dashboard öffnet, dann steht der Hinweis ebenfalls — das ist der schlimmere Fall, nicht der harmlosere
+- [x] Angenommen für den Zeitraum eines Zyklus sind Schließungen eingetragen, wenn der Betreiber die Zyklen-Seite öffnet, dann sieht er sie an der betroffenen Zeile, mit Datum und Bezeichnung
+- [x] Angenommen für einen Zyklus ist keine Schließung eingetragen, wenn der Betreiber die Zyklen-Seite öffnet, dann steht an der Zeile nichts dazu — kein leerer Platzhalter
+- [x] Angenommen die Ferien stehen auf der Zyklen-Seite, wenn der Betreiber sie dort anklickt, dann ändert sich nichts — die Anzeige ist Lesehilfe, bearbeitet wird weiterhin in der Ferien-Verwaltung
 
 Dazu der dritte Punkt, entschieden am 2026-12-11: **Das Kündigungsdatum kommt
 immer vom gemeinsamen Zyklus.** Liegt heute in keinem eingetragenen Zyklus, wird
 der Rhythmus fortgerechnet, statt auf die alte Rechnung am Beitrittstag des
 einzelnen Abos zurückzufallen.
 
-- [ ] Angenommen für heute ist kein Zyklus eingetragen und der letzte endete vor zehn Tagen, wenn das Kündigungsfenster gelesen wird, dann ist der Schluss der 28. Tag nach jenem Ende und es gibt keine Frist — DB-Test
-- [ ] Angenommen der letzte eingetragene Zyklus endete vor vierzig Tagen, wenn das Fenster gelesen wird, dann wird so lange fortgerechnet, bis der Schluss heute oder später liegt — DB-Test (ein Schritt reicht hier nicht)
-- [ ] Angenommen drei Abos mit drei verschiedenen Beitrittstagen auf zwei Konten, wenn in einer Lücke gekündigt wird, dann nennt das Fenster für alle dasselbe Datum — DB-Test, der Kern der Entscheidung
-- [ ] Angenommen der nächste Zyklus ist eingetragen und beginnt in fünf Tagen, wenn fortgerechnet wird, dann endet der fortgerechnete Zeitraum am Tag davor und wirksam ist der erste Tag des neuen Zyklus — DB-Test
-- [ ] Angenommen ein Kunde kündigt in einer Lücke, wenn er bestätigt, dann steht das fortgerechnete Datum am Abo — DB-Test; ein leeres Feld wäre der schlimmste Ausgang, weil der Lauf dann weiter einzöge
-- [ ] Angenommen überhaupt kein Zyklus ist eingetragen, der vor heute endet, wenn das Fenster gelesen wird, dann gilt weiterhin die Rechnung aus PROJ-96 — DB-Test (Kaltstart)
+- [x] Angenommen für heute ist kein Zyklus eingetragen und der letzte endete vor zehn Tagen, wenn das Kündigungsfenster gelesen wird, dann ist der Schluss der 28. Tag nach jenem Ende und es gibt keine Frist — DB-Test
+- [x] Angenommen der letzte eingetragene Zyklus endete vor vierzig Tagen, wenn das Fenster gelesen wird, dann wird so lange fortgerechnet, bis der Schluss heute oder später liegt — DB-Test (ein Schritt reicht hier nicht)
+- [x] Angenommen drei Abos mit drei verschiedenen Beitrittstagen auf zwei Konten, wenn in einer Lücke gekündigt wird, dann nennt das Fenster für alle dasselbe Datum — DB-Test, der Kern der Entscheidung
+- [x] Angenommen der nächste Zyklus ist eingetragen und beginnt in fünf Tagen, wenn fortgerechnet wird, dann endet der fortgerechnete Zeitraum am Tag davor und wirksam ist der erste Tag des neuen Zyklus — DB-Test
+- [x] Angenommen ein Kunde kündigt in einer Lücke, wenn er bestätigt, dann steht das fortgerechnete Datum am Abo — DB-Test; ein leeres Feld wäre der schlimmste Ausgang, weil der Lauf dann weiter einzöge
+- [x] Angenommen überhaupt kein Zyklus ist eingetragen, der vor heute endet, wenn das Fenster gelesen wird, dann gilt weiterhin die Rechnung aus PROJ-96 — DB-Test (Kaltstart)
 
 ## Edge Cases
 
@@ -383,12 +383,66 @@ Grenze, die nur einen SQLSTATE zeigt, hilft im Betrieb nicht.
 nennt vorhandene Zeilen außerhalb der Grenze beim Namen und bricht ab, statt
 halb durchzulaufen.
 
+## Umsetzung — Stufe 3, zweiter Teil: der Vorlauf und die Ferien (2026-12-11)
+
+Beides braucht **keine Migration** — es liest, was schon da ist.
+
+| Teil | Wo |
+|---|---|
+| Die Regel „reicht der Vorlauf?" samt drei Lagen | `src/lib/zyklen/vorlauf.ts`, Tests `src/lib/zyklen/vorlauf.test.ts` (8) |
+| Welche Schließungen in einen Zyklus fallen | `src/lib/zyklen/schliessungen.ts`, Tests `src/lib/zyklen/schliessungen.test.ts` (6) |
+| Der Hinweis als ein Baustein für zwei Seiten | `src/components/admin/zyklen/vorlauf-hinweis.tsx` |
+| Im Dashboard, mit Link zur Abhilfe | `src/app/admin/page.tsx` |
+| Auf der Zyklen-Seite, ohne Link | `src/app/admin/zyklen/page.tsx`, `src/components/admin/zyklen/zyklen-manager.tsx` |
+| Browserprüfungen | `tests/PROJ-107-vorlauf-und-ferien.spec.ts` (5 je Browser-Projekt) |
+
+**Der Hinweis war halb schon da — und ungeprüft.** Auf der Zyklen-Seite stand
+die Warnung „nur noch N Tage Vorlauf" bereits seit Stufe 1. Gefehlt hat sie
+dort, wo der Betreiber täglich hinsieht: im Dashboard. Und geprüft war sie
+nirgends; kein Test nannte `zyklen-vorlauf-warnung`. Beides ist jetzt behoben.
+
+**Drei Lagen statt einer Zahl.** Die alte Fassung rechnete `vorlaufTage < 28`
+und hätte bei einem vorbei gegangenen Zyklus „-3 Tage Vorlauf" gesagt — ein
+Satz, den niemand ernst nimmt. Jetzt unterscheidet `vorlauf()`:
+
+- **kein Zyklus eingetragen** — der Kaltstart. Jede Rechnung läuft am einzelnen
+  Abo. Das ist die alarmierendste Lage, nicht die harmloseste.
+- **Lücke** — der letzte Zyklus ist vorbei. Der Hinweis sagt, was dann gilt:
+  Kündigungen rechnen fortgerechnet weiter, der Lauf fällt auf vier Wochen
+  zurück.
+- **knapp** — läuft noch, aber weniger als vier Wochen. „Endet heute" statt
+  „0 Tage Vorlauf".
+
+Reicht der Vorlauf, erscheint **nichts**. Die Gegenprobe ist eigens geprüft:
+Eine Warnung, die immer steht, wird nicht gelesen.
+
+**Ein Lesefehler darf nicht als „kein Zyklus" durchgehen.** Das wäre die
+alarmierendste der drei Meldungen, und sie wäre falsch. Im Dashboard steht dann
+nichts und der Fehler im Log — dieselbe Lehre wie auf der Zyklen-Seite selbst.
+
+**Die Ferien stehen an der Zeile, nicht in einer Spalte.** Eine eigene Spalte
+hätte in jeder Zeile ohne Schließung eine leere Zelle; die Angabe steht deshalb
+unter dem Zeitraum und nur dann, wenn es etwas zu sagen gibt. Gezählt wird die
+**Überschneidung**, nicht das Enthaltensein: Eine Schließung von Weihnachten bis
+Dreikönig gehört zu zwei Zyklen, und beide haben etwas damit zu tun. Dass die
+Anzeige nichts zu bedienen hat, ist eigens geprüft — kein Link, kein Knopf;
+bearbeitet wird weiterhin in der Ferien-Verwaltung.
+
+**Eine Abfrage weniger.** Die Zyklen-Seite lud die Ferien zweimal ähnlich; jetzt
+holt sie sie einmal mit Namen, und der Vorschlag bekommt die Zeiträume von dort.
+
+**Geprüft:** `npx vitest run src/lib/zyklen` → 14, der ganze Satz
+`npx vitest run src` → 1481 Prüfungen in 109 Dateien, `npm run build`,
+`npx tsc --noEmit`, `npm run lint`. Im Browser
+`tests/PROJ-107-vorlauf-und-ferien.spec.ts` → **10 von 10** in beiden
+Browser-Projekten (4,4 min). Danach stand die Testdatenbank wieder bei null
+Zyklen und null Ferien — diese Datei legt Zyklen **rund um den heutigen Tag**
+an, und ein liegengebliebener hätte jede Geldrechnung danach umgerechnet.
+
 ## Umsetzung — Stufe 3, erster Teil: die Kündigung hängt immer am Zyklus (2026-12-11)
 
-**Noch nicht eingespielt und noch nicht geprüft.** Die Migration muss der
-Betreiber in den SQL-Editor einspielen, erst in die Testdatenbank; die
-Datenbanktests laufen danach. Bis dahin steht hier, was gebaut ist, und nicht,
-dass es geht.
+**In der Testdatenbank eingespielt und geprüft am 2026-12-11; die Produktion
+steht noch offen.** Die Migration spielt der Betreiber im SQL-Editor ein.
 
 Was sich ändert, ist ein einziger Zweig in einer einzigen Funktion — und mit ihm
 das Versprechen, das PROJ-107 gegeben hat. Bis heute hatte
@@ -435,8 +489,15 @@ eine einzige Zyklus-Zeile 25 Prüfungen verdorben hat.
 PROJ-102) haben denselben Rückfallweg je für sich. Beide bleiben, wie sie sind;
 das wäre eine eigene Entscheidung und eine eigene Auslieferung.
 
-**Grün ohne Datenbank:** `npm run build`, `npx tsc --noEmit`, `npm run lint`,
-`npx vitest run src` → 1467 Prüfungen in 107 Dateien.
+**Geprüft:** `npm run build`, `npx tsc --noEmit`, `npm run lint`,
+`npx vitest run src` → 1467 Prüfungen in 107 Dateien. Nach dem Einspielen in
+die Testdatenbank: `tests/PROJ-107-kuendigung-am-zyklus-db.test.ts` **12 von
+12** (fünf davon neu), und `tests/PROJ-96-kuendigungsfrist-db.test.ts`,
+`tests/PROJ-109-barzahler-gemeinsame-zyklen-db.test.ts`,
+`tests/PROJ-107-zyklen-db.test.ts`, `tests/PROJ-107-leistungszeitraum-db.test.ts`
+→ **60 von 60**. Im Browser `tests/PROJ-107-kuendigung-im-profil.spec.ts` und
+`tests/PROJ-96-kuendigungsfrist.spec.ts` → **20 von 20** in beiden
+Browser-Projekten (2,7 min).
 
 ## Umsetzung — Stufe 2, fünfter Teil: die Belege (2026-12-11)
 
