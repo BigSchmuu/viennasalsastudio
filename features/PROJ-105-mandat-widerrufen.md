@@ -1,8 +1,8 @@
 # PROJ-105: Ein widerrufenes Mandat bleibt sichtbar — und zieht nicht mehr ein
 
-## Status: Approved
+## Status: Deployed
 **Created:** 2026-11-17
-**Last Updated:** 2026-12-11 (die Sperre ohne Mandatszeile, QA bestanden)
+**Last Updated:** 2026-12-11 (die Sperre ohne Mandatszeile, ausgeliefert)
 
 ## Dependencies
 - Requires: PROJ-7 (SEPA-Lastschrift und Mandate) — `sepa_mandates`, `revoked_at`, `generateRunXml`
@@ -524,5 +524,36 @@ warten, nicht auf Zeit.
 **READY.** Keine Critical- oder High-Befunde. Der einzige Befund liegt an einem
 Test einer fremden Suite und ist behoben.
 
-## Deployment
-_To be added by /deploy_
+## Deployment (2026-12-11)
+
+| | |
+|---|---|
+| Produktions-URL | https://app.viennasalsastudio.at |
+| Commits | `92ff53b` (Sperre), `51605c2` (Härtung des PROJ-7-Tests) |
+| Gepusht | `1384887..51605c2` auf `main` — der Push **ist** die Auslieferung (Vercel-Git-Anbindung) |
+| Vercel-Deployment | `dpl_2t7XmSk9Ee2BQePybcp1BDYfHBUP`, gebaut in 59 s, 16:49 Wiener Zeit |
+| Tag | `v1.105.0-PROJ-105` → `51605c2` |
+| Migration | **keine** — reiner Anwendungscode |
+
+Als echter Git-Deploy von `main` belegt: `vercel inspect` zeigt neben
+`app.viennasalsastudio.at` auch `viennasalsastudio-git-main-vienna-salsa-studio.vercel.app`
+auf dieses Deployment. (Ein `vercel --prod` von Hand trägt diesen Alias nicht.)
+
+Prüfungen in Produktion:
+
+| Pfad | Antwort |
+|---|---|
+| `/` | 200 |
+| `/profil` | 307 → `/login?redirect=%2Fprofil` |
+| `/de/profil` | 307 → `/profil` |
+| `/admin/lastschriften` | 307 → `/login?redirect=/admin` |
+| `/admin/zyklen` | 307 → `/login?redirect=/admin` |
+| `/admin/buchungen` | 307 → `/login?redirect=/admin` |
+
+Die eigentliche Wirkung lässt sich von aussen nicht prüfen: Sie zeigt sich erst
+an einem Entwurf mit so einer Position, und dort nur dem angemeldeten Betreiber.
+Belegt ist sie durch die Browserprüfungen gegen die Testdatenbank.
+
+`docs/PRD.md` führt PROJ-105 nicht als eigene Zeile (die Fahrplantabelle nennt
+nur „SEPA-Lastschriftmandate & Sammel-Einzug", bereits *Deployed*) — dort ist
+also nichts zu ändern.
