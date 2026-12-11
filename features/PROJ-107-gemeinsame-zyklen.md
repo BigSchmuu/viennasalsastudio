@@ -236,9 +236,26 @@ einzelnen Abos zurückzufallen.
       nächsten echten Generieren prüfen, insbesondere ob der Verweis vom Lauf auf den Zyklus
       als Objekt und nicht als Liste typisiert wird; die Handfassung trägt diese Verknüpfung
       nicht, der Browsertest fragt deshalb getrennt ab.
-- [ ] Sollen vergangene Läufe rückwirkend einem Zyklus zugeordnet werden? Vorschlag: nein,
-      erst ab dem 30.11.2026 — ein nachträglich erfundener Zyklus wäre eine Behauptung über
-      einen Zeitraum, für den niemand so abgerechnet hat.
+- [x] Sollen vergangene Läufe rückwirkend einem Zyklus zugeordnet werden? → **Entschieden am
+      2026-12-11: nein**, dem Vorschlag folgend. Ein nachträglich erfundener Zyklus wäre eine
+      Behauptung über einen Zeitraum, für den niemand so abgerechnet hat. Läufe vor dem
+      30.11.2026 behalten `cycle_id = NULL`, und das heißt genau das, was es heißt: dieser
+      Einzug hängt an keinem eingetragenen Zyklus.
+
+      **Vorher nachgesehen, ob das leere Feld überall ausgehalten wird** — sonst wäre „nein"
+      keine Entscheidung, sondern eine Wette (2026-12-11):
+
+      | Stelle | Verhalten bei `cycle_id = NULL` |
+      |---|---|
+      | `sepa_collection_runs.cycle_id` | in der Datenbank und in `types.ts` nullbar, kein `not null` |
+      | `admin/zyklen/page.tsx:34,54` | filtert NULL in der Abfrage weg und überspringt die Zeile zusätzlich im Code |
+      | `ladeZyklus(id)` | `if (!id) return null` als erste Zeile |
+      | `sepa_rechnungen_erzeugen` (Leistungszeitraum) | der `join` findet keine Zeile, `v_zeitraum` bleibt NULL — die Position nennt dann keinen Zeitraum, so dokumentiert |
+      | PROJ-70-Doppelprüfung (`einzuegeJeAbo`) | trägt `zyklusId: null` und fällt für diesen Einzug auf die Vier-Wochen-Rechnung zurück |
+      | `validations/sepa.ts:38` | `cycle_id` ist `optional()` |
+
+      Die `not null`-Treffer bei der Suche gehören zu anderen Tabellen
+      (`cash_cycle_entries`, Showgruppen-Haken), nicht zu den Läufen.
 - [x] Soll die Zyklen-Seite auch die Ferien anzeigen, damit beim Verschieben eines Endes
       sichtbar ist, welche Schließung dahintersteckt? → **Entschieden am 2026-12-11: ja**,
       als Lesehilfe ohne Bearbeitung. Kriterien unter „Stufe 3“.
@@ -274,6 +291,7 @@ einzelnen Abos zurückzufallen.
 | In einer Lücke wird fortgerechnet, nicht abgewiesen | Zur Wahl standen auch „ehrlich ablehnen" (dann kann in einer Lücke niemand kündigen — über einen Sommer hinweg hart und rechtlich heikel) und „Ende des letzten eingetragenen Zyklus" (dann kostet ein Tag Verzug einen ganzen Beitrag). Fortrechnen blockiert niemanden und verschenkt keinen Zyklus | 2026-12-11 |
 | Ferien auf der Zyklen-Seite, als Anzeige ohne Bearbeitung | Wer ein Zyklusende verschiebt, tut es wegen einer Schließung — die stand bisher auf einer anderen Seite. Bearbeiten bleibt in der Ferien-Verwaltung, damit es nicht zwei Orte für dieselbe Änderung gibt | 2026-12-11 |
 | Der Kundentext nennt den Zyklus, den Sonntag nur zur Orientierung | Betreiberentscheidung 2026-12-11 („Weg 2, Satz entkoppeln“). Der Sonntag der letzten Kurswoche **ist** bei uns der letzte Tag des Zyklus — beide Regeln ergeben dasselbe Datum, der Hinweis stimmt also. Er stimmt aber aus Gewohnheit: `billing_cycles` kennt keine Wochentags-Bedingung. Maßgeblich im Text ist jetzt das Zyklusende, der Sonntag steht daneben als das vertraute Datum | 2026-12-11 |
+| Vergangene Läufe werden nicht rückwirkend zugeordnet | Betreiberentscheidung 2026-12-11. Ein nachträglich erfundener Zyklus wäre eine Behauptung über einen Zeitraum, für den niemand so abgerechnet hat — und bei Geld wäre das die zweite Wahrheit, die dieses Vorhaben gerade beseitigt. `cycle_id = NULL` bleibt die ehrliche Antwort; geprüft, dass alle sechs lesenden Stellen sie aushalten (Tabelle unter Open Questions) | 2026-12-11 |
 
 ### Technical Decisions
 
