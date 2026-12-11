@@ -30,7 +30,12 @@ const KENNUNG = `E2E105-${Date.now()}`;
 const FAELLIG = "2035-02-05";
 /** Vier Wochen spaeter: dort wird nach dem neuen Mandat wieder eingezogen. */
 const FAELLIG_NEU = "2035-03-05";
-const ALLE_FAELLIG = [FAELLIG, FAELLIG_NEU];
+/**
+ * Der dritte Lauf: eine Position, zu deren Mandatsreferenz es **gar keine**
+ * Zeile gibt (PROJ-105, entschieden am 2026-12-11).
+ */
+const FAELLIG_WAISE = "2035-04-02";
+const ALLE_FAELLIG = [FAELLIG, FAELLIG_NEU, FAELLIG_WAISE];
 /**
  * Das Enddatum einer Kuendigung -- **nach** dem Faelligkeitstag. Laege es
  * davor, waere das Abo zum Faelligkeitstag beendet und gehoerte gar nicht in
@@ -447,5 +452,128 @@ test.describe("PROJ-105: Kein Einzug gegen einen Widerruf", () => {
     await expect(zeile).toBeVisible({ timeout: 30_000 });
     await expect(zeile).toContainText("Kein Preis am Abo hinterlegt");
     await expect(zeile, "Statt eines Betrags ein Gedankenstrich").toContainText("—");
+  });
+});
+
+/**
+ * Legt den dritten Lauf unmittelbar an, mit zwei Positionen.
+ *
+ * Unmittelbar und nicht über die Oberfläche: Der Zustand, um den es geht, ist
+ * genau der, den die Anwendung **nicht** erzeugen kann — `mandate.ts` löscht
+ * nie ein Mandat und ändert nie eine Referenz. Es gibt also keinen Weg durch
+ * die Oberfläche, der hierhin führt; nur ein `delete` auf `sepa_mandates`.
+ *
+ * Geprüft wird er trotzdem, weil nichts ihn fernhält: Es gibt keinen
+ * Fremdschlüssel von `mandate_reference` der Position auf `sepa_mandates` und
+ * kann keinen geben — die Referenz ist absichtlich eine Momentaufnahme vom
+ * Anlegen des Laufs. Und das Verhalten davor war still und falsch: Die Datei
+ * setzte an die Stelle des Unterschriftsdatums den Fälligkeitstag.
+ *
+ * Zwei Positionen, aus demselben Grund wie oben beim Widerruf: Nach dem
+ * Entfernen der einen muss noch eine übrig sein, sonst lässt sich die Datei
+ * schon deshalb nicht holen, weil der Lauf leer ist — und die Prüfung bewiese
+ * nichts.
+ */
+async function legeWaisenlaufAn(): Promise<string> {
+  const { data: lauf, error: laufFehler } = await svc
+    .from("sepa_collection_runs")
+    .insert({ due_date: FAELLIG_WAISE })
+    .select("id")
+    .single();
+  if (laufFehler) throw new Error(`PROJ-105 Waisenlauf: ${laufFehler.message}`);
+
+  const { error: posFehler } = await svc.from("sepa_collection_items").insert([
+    {
+      run_id: lauf!.id,
+      customer_id: kunden.ohnepreis,
+      subscription_id: abos.ohnepreis,
+      amount: 49,
+      iban: "AT611904300234573201",
+      account_holder_name: INHABER.ohnepreis,
+      // Diese Referenz hat keine Zeile in `sepa_mandates` — der Kunde hatte
+      // nie ein Mandat, und erfunden ist sie nur hier im Test.
+      mandate_reference: `${KENNUNG}-WAISE`.slice(0, 35),
+    },
+    {
+      run_id: lauf!.id,
+      customer_id: kunden.bleibt,
+      subscription_id: abos.bleibt,
+      amount: 49,
+      iban: "AT611904300234573201",
+      account_holder_name: INHABER.bleibt,
+      // Die einzige Rolle, deren Mandat am Ende der Folge noch gilt:
+      // `widerruft` und `spaet` sind vorher widerrufen worden.
+      mandate_reference: `${KENNUNG}-bleibt`.slice(0, 35),
+    },
+  ]);
+  if (posFehler) throw new Error(`PROJ-105 Waisenpositionen: ${posFehler.message}`);
+  return lauf!.id;
+}
+
+test.describe("PROJ-105: Keine Lastschrift ohne hinterlegtes Mandat", () => {
+  test("Die Position ist im Entwurf gekennzeichnet — und nicht als Widerruf", async ({
+    page,
+  }) => {
+    const id = await legeWaisenlaufAn();
+    await anmelden(page);
+    await gehZu(page, `/admin/lastschriften/${id}`);
+
+    const zeile = page.locator("tr", { hasText: INHABER.ohnepreis });
+    await expect(zeile.getByTestId("mandat-fehlt")).toBeVisible({ timeout: 30_000 });
+    await expect(zeile).toContainText("Kein hinterlegtes SEPA-Mandat");
+    // Der Unterschied, auf den es ankommt: Wer „widerrufen“ liest, sucht beim
+    // Kunden nach einer Erklärung, die es nicht gibt.
+    await expect(zeile).not.toContainText("Mandat widerrufen");
+
+    // Die gültige Position bleibt unbehelligt — sonst wäre die Kennzeichnung
+    // nur eine Behauptung über die ganze Seite.
+    const gueltig = page.locator("tr", { hasText: INHABER.bleibt });
+    await expect(gueltig.getByTestId("mandat-fehlt")).toHaveCount(0);
+  });
+
+  test("Die Datei wird verweigert und nennt den Kontoinhaber", async ({ page }) => {
+    await anmelden(page);
+    await gehZu(page, `/admin/lastschriften/${await laufId(FAELLIG_WAISE)}`);
+    await page.getByRole("button", { name: "1. SEPA-XML herunterladen" }).click();
+
+    const meldung = page.getByText(/kein hinterlegtes SEPA-Mandat/);
+    await expect(meldung).toBeVisible({ timeout: 30_000 });
+    await expect(meldung).toContainText(INHABER.ohnepreis);
+    // Der Satz muss sagen, **warum** es nicht geht: Die Datei würde sonst ein
+    // Unterschriftsdatum nennen, das niemand gegeben hat.
+    await expect(meldung).toContainText("Unterschriftsdatum");
+    await expect(meldung).toContainText("Barzahlungsliste");
+  });
+
+  test("Auch die Bestätigung des Uploads wird verweigert", async ({ page }) => {
+    await anmelden(page);
+    const id = await laufId(FAELLIG_WAISE);
+    await gehZu(page, `/admin/lastschriften/${id}`);
+    await page.getByRole("button", { name: "2. Bei der Bank hochgeladen" }).click();
+    await page.getByRole("button", { name: "Ja, hochgeladen" }).click();
+    await expect(page.getByText(/kein hinterlegtes SEPA-Mandat/)).toBeVisible({ timeout: 30_000 });
+
+    // Nicht freigegeben: Die Bestätigung macht aus Positionen Rechnungen.
+    const { data } = await svc
+      .from("sepa_collection_runs")
+      .select("released_at")
+      .eq("id", id)
+      .single();
+    expect(data?.released_at, "Der Lauf hätte Entwurf bleiben müssen").toBeNull();
+  });
+
+  test("Nach dem Entfernen der Position entsteht die Datei wieder", async ({ page }) => {
+    await anmelden(page);
+    await gehZu(page, `/admin/lastschriften/${await laufId(FAELLIG_WAISE)}`);
+    const zeile = page.locator("tr", { hasText: INHABER.ohnepreis });
+    await zeile.getByRole("button", { name: "Entfernen" }).click();
+    await page.getByRole("button", { name: "Entfernen" }).last().click();
+    await expect(page.locator("tr", { hasText: INHABER.ohnepreis })).toHaveCount(0, {
+      timeout: 30_000,
+    });
+
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "1. SEPA-XML herunterladen" }).click();
+    expect(await (await download).path()).toBeTruthy();
   });
 });

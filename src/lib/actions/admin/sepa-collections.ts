@@ -8,7 +8,7 @@ import { collectionRunSchema } from "@/lib/validations/sepa";
 import { generateSepaDirectDebitXml, type SepaXmlItem } from "@/lib/sepa/xml";
 import { leseGlaeubigerAdresse } from "@/lib/sepa/glaeubiger-adresse";
 import { POSITION_BETRAG_MAX } from "@/lib/sepa/laeufe";
-import { widerrufeneInhaber, widerrufeneMeldung } from "@/lib/sepa/mandat-sperre";
+import { sperrgrund } from "@/lib/sepa/mandat-sperre";
 import {
   auslassGrund,
   auslassZusammenfassung,
@@ -383,9 +383,12 @@ export async function generateRunXml(runId: string): Promise<RunXmlResult> {
     console.error("PROJ-105: Mandatsstand nicht lesbar", mandatFehler);
     return { error: "Der Stand der SEPA-Mandate konnte nicht geprüft werden. Bitte erneut versuchen." };
   }
-  const gesperrt = widerrufeneInhaber(einzuziehen, mandates ?? []);
-  if (gesperrt.length > 0) {
-    return { error: widerrufeneMeldung(gesperrt) };
+  // Seit dem 2026-12-11 sperrt auch eine Position **ohne** Mandatszeile. Sonst
+  // erfand die Zeile weiter unten ihr ein Unterschriftsdatum — siehe das
+  // `?? run.due_date`, das jetzt nur noch ein Gurt ist.
+  const gesperrt = sperrgrund(einzuziehen, mandates ?? []);
+  if (gesperrt) {
+    return { error: gesperrt };
   }
   const signedDateByReference = new Map(
     (mandates ?? []).map((m) => [m.mandate_reference, m.consented_at.slice(0, 10)])
@@ -411,6 +414,11 @@ export async function generateRunXml(runId: string): Promise<RunXmlResult> {
       iban: item.iban,
       accountHolderName: item.account_holder_name,
       mandateReference: item.mandate_reference,
+      // PROJ-105: Der Rückfall auf den Fälligkeitstag ist seit dem 2026-12-11
+      // unerreichbar — `sperrgrund` oben lässt keine Position ohne
+      // Mandatszeile mehr durch. Er bleibt als Gurt stehen, damit hier auch
+      // dann ein Datum steht, wenn jemand die Sperre künftig umbaut; ein
+      // Verhalten, auf das sich etwas verlassen darf, ist er nicht mehr.
       mandateSignedDate: signedDateByReference.get(item.mandate_reference) ?? run.due_date,
       sequenceType: hasEarlierUse ? "RCUR" : "FRST",
       remittanceInfo:
@@ -766,13 +774,13 @@ const FREIGABE_FEHLER: [string, string][] = [
  * will, ob Geld geflossen ist, wird damit sogar genauer.
  */
 /**
- * Zeigt eine Position dieses Laufs auf ein widerrufenes Mandat? (PROJ-105)
+ * Steht an einer Position dieses Laufs ein Mandat im Weg? (PROJ-105)
  *
  * Eigene Abfrage und nicht geteilt mit `generateRunXml`: Dort liegen die
  * Positionen und die Mandate längst vor, weil das Unterschriftsdatum aus
  * derselben Zeile kommt — eine gemeinsame Hilfsfunktion hieße dort eine
  * zweite, überflüssige Abfrage. Geteilt ist das, was auseinanderlaufen
- * könnte: die Regel selbst (`widerrufeneInhaber`).
+ * könnte: die Regel selbst (`sperrgrund`).
  *
  * Nur Positionen über 0 € zählen: Eine durch Guthaben gedeckte Position steht
  * in keiner Bankdatei und bucht nichts ab.
@@ -801,8 +809,7 @@ async function mandatsSperre(
     return "Der Stand der SEPA-Mandate konnte nicht geprüft werden. Bitte erneut versuchen.";
   }
 
-  const gesperrt = widerrufeneInhaber(positionen, mandate ?? []);
-  return gesperrt.length > 0 ? widerrufeneMeldung(gesperrt) : null;
+  return sperrgrund(positionen, mandate ?? []);
 }
 
 export async function bestaetigeBankupload(runId: string): Promise<ActionResult> {

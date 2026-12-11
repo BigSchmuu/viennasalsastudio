@@ -46,6 +46,12 @@ export type CollectionItemRow = {
   /** PROJ-105: Das Mandat hinter dieser Position wurde widerrufen. */
   mandatWiderrufen?: boolean;
   /**
+   * PROJ-105 (2026-12-11): Zu dieser Referenz gibt es **gar keine** Zeile in
+   * `sepa_mandates`. Eigene Angabe und nicht mit `mandatWiderrufen`
+   * zusammengelegt: Die Ursache ist eine andere, und der Satz muss es sagen.
+   */
+  mandatFehlt?: boolean;
+  /**
    * PROJ-107: Eine gemerkte Kündigung oder Pause wirkt zum Fälligkeitstag
    * oder davor — dann gehört diese Position nicht mehr in den Lauf.
    */
@@ -307,6 +313,21 @@ export function CollectionRunDetail({
                     <span className="block text-sm font-medium text-destructive">
                       Mandat widerrufen — gegen einen Widerruf darf nicht abgebucht werden.
                       Entferne diese Position und trage sie neu ein.
+                    </span>
+                  )}
+                  {/* PROJ-105 (2026-12-11): Dieselbe Sperre, andere Ursache —
+                      und deshalb ein eigener Satz. Vorher lief so eine Position
+                      durch, und die Bankdatei nannte als Unterschriftsdatum den
+                      Fälligkeitstag: ein Datum, an dem niemand etwas
+                      unterschrieben hat. */}
+                  {item.mandatFehlt && (
+                    <span
+                      className="block text-sm font-medium text-destructive"
+                      data-testid="mandat-fehlt"
+                    >
+                      Kein hinterlegtes SEPA-Mandat zu dieser Position — die Datei würde ein
+                      Unterschriftsdatum nennen, das niemand gegeben hat. Entferne diese Position
+                      und trage sie neu ein.
                     </span>
                   )}
                   {/* PROJ-107: Seit die Kündigungsfrist entfallen ist, kann

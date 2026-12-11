@@ -1,8 +1,8 @@
 # PROJ-105: Ein widerrufenes Mandat bleibt sichtbar — und zieht nicht mehr ein
 
-## Status: In Progress
+## Status: Approved
 **Created:** 2026-11-17
-**Last Updated:** 2026-11-20 (alle Abnahmekriterien belegt)
+**Last Updated:** 2026-12-11 (die Sperre ohne Mandatszeile, QA bestanden)
 
 ## Dependencies
 - Requires: PROJ-7 (SEPA-Lastschrift und Mandate) — `sepa_mandates`, `revoked_at`, `generateRunXml`
@@ -149,6 +149,14 @@ ist.
 - [x] Angenommen zu einer Position ist das Mandat widerrufen, wenn der Betreiber den Upload bestätigen will, dann wird auch das verweigert und der Lauf bleibt Entwurf — beim Bauen ergänzt: Die Bestätigung macht aus Positionen Rechnungen, und eine Rechnung über eine Lastschrift gegen einen Widerruf wäre der schlechtere Zustand von beiden
 - [x] Angenommen eine Position ist durch Guthaben auf 0 € gedeckt, wenn ihr Mandat widerrufen ist, dann sperrt das nicht — sie steht in keiner Bankdatei und bucht nichts ab
 
+### Ohne hinterlegtes Mandat (ergänzt am 2026-12-11)
+
+- [x] Angenommen zu einer Position gibt es **gar keine** Zeile in `sepa_mandates`, wenn der Betreiber die Datei anfordert, dann entsteht keine Datei und die Meldung nennt den Kontoinhaber samt dem Grund „die Datei würde ein Unterschriftsdatum nennen, das niemand gegeben hat“
+- [x] Angenommen dieselbe Lage, wenn der Betreiber den Upload bestätigen will, dann wird auch das verweigert und der Lauf bleibt Entwurf
+- [x] Angenommen dieselbe Lage, wenn der Betreiber den Entwurf ansieht, dann ist die Position gekennzeichnet — und zwar **nicht** als Widerruf, sondern mit dem eigenen Satz
+- [x] Angenommen der Betreiber entfernt diese Position, wenn er die Datei danach erneut anfordert, dann entsteht sie
+- [x] Angenommen im selben Lauf steht eine Position mit widerrufenem **und** eine ohne hinterlegtes Mandat, wenn der Betreiber die Datei anfordert, dann nennt eine Meldung beide Ursachen — nicht erst die eine und nach dem nächsten Klick die andere
+
 ## Nachtrag (2026-11-20): die vier offenen Kriterien belegt
 
 Alle vier waren **gebaut** — keines war ein fehlendes Feature. Was fehlte, war der Beweis, dass
@@ -175,6 +183,136 @@ nachtragbares Abo steht überhaupt im Dialog —, und einer ohne Preis.
 **Geprüft:** `tests/PROJ-105-mandat-widerrufen.spec.ts` 11/11 in Chromium **und** in Mobile
 Safari (2026-11-20). Beide Fälligkeitstage stehen im Aufräumen; ein stehengelassener Lauf
 verdirbt die Sperren der nächsten Suite.
+
+## Nachtrag (2026-12-11): die letzte stille Stelle wird laut
+
+Die offene Frage aus dem Nachtrag vom 2026-11-20 ist entschieden und umgesetzt.
+Der Betreiber hat „sperren wie ein Widerruf“ gewählt.
+
+### Was der Fall war
+
+Eine Position trägt ihre Mandatsreferenz als **Abschrift vom Anlegen des
+Laufs**, nicht als Verweis. Gibt es zu dieser Referenz keine Zeile mehr, dann
+setzte `generateRunXml` statt des Unterschriftsdatums den Fälligkeitstag ein:
+
+```
+mandateSignedDate: signedDateByReference.get(item.mandate_reference) ?? run.due_date
+```
+
+Die Bankdatei behauptete damit ein Datum, an dem niemand etwas unterschrieben
+hat. Welche Zustimmung eine Lastschrift trägt, ist genau die Frage, auf die es
+bei einer Rückholung ankommt. Die Zeile steht seit dem 2026-08-14 so da (`101445c`, PROJ-7) — vier Monate.
+
+### Die Herkunft der vier Fälle — zweimal gemessen, zweimal anders
+
+Dieser Abschnitt hat am 2026-12-11 zwei Fassungen gehabt. Die erste steht unten
+berichtigt, weil sie auf einem Fehlschluss beruhte; der Weg dorthin gehört
+hierher, damit ihn niemand ein zweites Mal geht.
+
+**Erste Messung.** In der Testdatenbank haben **4 von 25** Positionen eine
+Mandatsreferenz, zu der es keine Zeile gibt: zwei im Entwurf zum 01.10.2026, zwei
+im freigegebenen Lauf zum 15.01.2028. Alle vier tragen die Form, die
+`generateMandateReference()` erzeugt — `VSS-…`, 21 und 23 Zeichen —, und
+**keine** die Form der Testfixtures (`E2E…`). Daraus war geschlossen: Die
+Annahme vom 2026-11-20, der Fall stamme aus Testaufräumungen, trägt nicht.
+
+**Dieser Schluss war falsch.** Die Form der Referenz sagt nichts über die
+Herkunft, denn die Fixtures schreiben sie nicht von Hand: `PROJ-7` legt seine
+Mandate **über die Oberfläche** an, und dort läuft `generateMandateReference()`.
+Ein Fixture-Mandat sieht deshalb aus wie ein echtes.
+
+**Zweite Messung, über den Kunden statt über die Form.** Alle vier Positionen
+gehören Kunden der PROJ-7-Fixtures. Damit ist die Kette vollständig:
+
+1. `tests/PROJ-7-sepa-lastschrift-mandate.spec.ts` legt im `beforeAll` die
+   Mandate seiner beiden Fixture-Kunden **weg** — `delete` auf `sepa_mandates`
+   mit dem Dienstschlüssel, damit die Datei mit einem leeren Formular beginnt.
+2. Ältere Läufe halten aber Positionen dieser Kunden: der Entwurf zum 01.10.2026
+   (aus PROJ-59) und der Lauf zum 15.01.2028 (aus PROJ-10). Ihre
+   Mandatsreferenz ist eine **Momentaufnahme** vom Anlegen des Laufs, kein
+   Fremdschlüssel.
+3. Nach dem Löschen zeigt die Momentaufnahme ins Leere.
+
+**Die Einschätzung vom 2026-11-20 war also richtig:** Diese vier Fälle stammen
+aus einer Testaufräumung, und kein Weg der Anwendung erzeugt sie.
+
+### Warum die Sperre trotzdem bleibt
+
+Die Begründung ist nach der zweiten Messung eine andere — und sie hält.
+
+**Nichts hält den Zustand fern.** Es gibt keinen Fremdschlüssel von
+`sepa_collection_items.mandate_reference` auf `sepa_mandates.mandate_reference`,
+und es kann keinen geben: Die Referenz ist absichtlich eine Momentaufnahme. Die
+Zusicherung „zu jeder Position gibt es eine Mandatszeile" ruht also allein
+darauf, dass niemand je eine Mandatszeile löscht. Durchgesetzt wird sie von
+keiner Stelle.
+
+**Dass der naheliegende Weg heute versperrt ist, ist ein Zufall zweier
+Spaltendefinitionen.** `sepa_mandates.customer_id` hängt mit
+`on delete cascade` an `profiles` — ein gelöschtes Profil nimmt seine Mandate
+mit. `sepa_collection_items.customer_id` zeigt ohne `on delete`-Zusatz auf
+`profiles`, verweigert das Löschen also. Nur deshalb kann eine Löschung des
+Kunden — der Fall, der bei einem Auskunfts- oder Löschbegehren zuerst kommt —
+keine Position verwaisen lassen. Wer eines Tages `on delete cascade` an die
+Positionen schreibt oder historische Mandate ausräumt, hätte den Zustand da, und
+niemand würde es merken.
+
+**Und das Verhalten davor war still und falsch.** Die Datei setzte an die
+Stelle des Unterschriftsdatums den Fälligkeitstag
+(`signedDateByReference.get(...) ?? run.due_date`) — ein Datum, an dem niemand
+etwas unterschrieben hat. Welche Zustimmung eine Lastschrift trägt, ist genau
+die Frage, auf die es bei einer Rückholung ankommt. Für eine Bankdatei ist
+„diesen Zustand erzeugt heute kein Weg" der falsche Maßstab, solange ihn nichts
+verhindert und sein Eintreten nichts meldet.
+
+Der Preis ist gering: fünf Zeilen Mengendifferenz auf Daten, die ohnehin gelesen
+werden, und ein Pfad, der nur verweigern kann.
+
+### Was gebaut wurde
+
+| Teil | Wo |
+|---|---|
+| `ohneMandatszeileInhaber` und `ohneMandatszeileMeldung` — eigene Ursache, eigener Satz | `src/lib/sepa/mandat-sperre.ts` |
+| `sperrgrund` — beide Sperren in einer Antwort | ebenda |
+| Beide Aufrufer rufen nur noch `sperrgrund` | `src/lib/actions/admin/sepa-collections.ts` (Datei erzeugen und Upload bestätigen) |
+| Kennzeichnung an der Zeile, `data-testid="mandat-fehlt"` | `src/components/admin/sepa/collection-run-detail.tsx` |
+| Die zweite Ursache wird beim Laden des Entwurfs mitgerechnet | `src/app/admin/lastschriften/[id]/page.tsx` |
+| 12 Einheitentests dazu (19 statt 7 in der Datei) | `src/lib/sepa/mandat-sperre.test.ts` |
+| 4 Browserprüfungen dazu (15 statt 11 je Browser-Projekt) | `tests/PROJ-105-mandat-widerrufen.spec.ts` |
+
+**Zwei Dinge sind ausdrücklich so gewollt:**
+
+- **Eigener Satz, nicht der des Widerrufs.** Die Folge ist dieselbe, die Ursache
+  nicht. Wer „widerrufen“ gemeldet bekommt, sucht beim Kunden nach einer
+  Erklärung, die es nicht gibt. Ein Einheitentest hält fest, dass im neuen Satz
+  das Wort „widerrufen“ **nicht** vorkommt.
+- **Eine Meldung für beide Ursachen.** Zwei getrennte Prüfungen hätten bedeutet:
+  erst die eine Hälfte beheben, wieder drücken, dann die andere sehen. Ein
+  Einheitentest hält zugleich fest, dass die Meldung bei einem reinen Widerruf
+  **Wort für Wort** wie seit dem 2026-11-17 lautet — sonst hätte das
+  Zusammenlegen still einen Text geändert, der in Produktion steht.
+
+### Der Preis, offen benannt
+
+Enthält ein Lauf so eine Position, kommt der Betreiber nicht weiter, bis er sie
+entfernt und neu einträgt. Das ist beabsichtigt.
+
+**Auch ein freigegebener Lauf ist betroffen** — nachgesehen am 2026-12-11:
+`collection-run-detail.tsx` zeigt dort weiterhin „SEPA-XML herunterladen", und
+der Knopf ruft denselben `generateRunXml`. Ein zweiter Abruf derselben Datei
+würde also verweigert. In Produktion trifft das niemanden, solange der Zustand
+dort nicht vorkommt (siehe die Herkunft oben); in der Testdatenbank betrifft es
+die vier bekannten Positionen in zwei Läufen — den Entwurf zum 01.10.2026 und
+den freigegebenen Lauf zum 15.01.2028 —, und **keine** Prüfung holt für diese
+beiden eine Datei. Durchgesehen wurden alle Suiten, die eine Datei holen
+oder einen Upload bestätigen — PROJ-10, PROJ-44, PROJ-47, PROJ-103, PROJ-104,
+PROJ-105 —, und keine von ihnen tut das für einen dieser beiden Läufe.
+PROJ-10 **legt** den Lauf zum 15.01.2028 an, wenn er fehlt, prüft danach aber
+nur, dass der Knopf da ist, und überspringt den Aufbau, wenn der Lauf schon
+existiert.
+
+Die vier Positionen bleiben bewusst stehen: Sie zu löschen wäre nicht
+umkehrbar, und sie stören nichts.
 
 ## Umsetzung (2026-11-17)
 
@@ -251,24 +389,16 @@ wieder gehen).
 - [x] Soll die Sperre beim Einzug zuerst und getrennt kommen? → **Ja, am 2026-11-17 so
       ausgeliefert.** Sie ist der gravierendere Fund und der kleinere Eingriff; die dritte
       Liste folgt.
-- [ ] Eine Position, deren Mandatsreferenz **gar keine** Zeile in `sepa_mandates` hat, läuft
-      weiter durch: Das Unterschriftsdatum wird dann durch den Fälligkeitstag ersetzt
-      (`signedDateByReference.get(...) ?? run.due_date`). Das ist eine zweite, kleinere
-      stille Stelle derselben Art.
-
-      **Am 2026-11-20 nachgemessen, und das Ergebnis dreht die Einschätzung:** In der
-      Testdatenbank haben **4 von 25** Positionen keine Mandatszeile — die Sorge war also
-      berechtigt. Sie stammen aber **ausschließlich aus Testaufräumungen**: Sieben Suiten
-      löschen Mandate mit `delete()` (PROJ-7, PROJ-93, PROJ-103, PROJ-104, PROJ-105 …),
-      während ihre Läufe teils stehen bleiben. Der **Anwendungscode löscht nie** ein Mandat —
-      `mandate.ts` setzt ausschließlich `revoked_at`, weil SEPA die Aufbewahrung verlangt.
-      In der Produktion kann dieser Fall also gar nicht entstehen, solange niemand von Hand
-      im SQL-Editor löscht.
-
-      **Empfehlung:** härten und den Fall laut machen (eine Position ohne Mandatszeile
-      sperrt wie ein Widerruf, mit eigener Meldung). Das ist eine Änderung am Geldweg und
-      braucht die Zustimmung des Betreibers; dazu müssten die sieben Suiten ihre Läufe vor
-      den Mandaten aufräumen — sonst scheitern sie an genau diesem neuen Riegel.
+- [x] Eine Position, deren Mandatsreferenz **gar keine** Zeile in `sepa_mandates` hat, lief
+      weiter durch: Das Unterschriftsdatum wurde dann durch den Fälligkeitstag ersetzt
+      (`signedDateByReference.get(...) ?? run.due_date`). → **Entschieden am 2026-12-11:
+      härten.** Eine solche Position sperrt jetzt wie ein Widerruf — mit eigener Meldung und
+      eigener Kennzeichnung im Entwurf. Begründung und Messung stehen im Abschnitt
+      „Nachtrag (2026-12-11)“ weiter unten; kurz: Die vier gefundenen Fälle stammen
+      tatsächlich aus einer Testaufräumung (PROJ-7 löscht die Mandate seiner Fixtures),
+      aber die Zusicherung „zu jeder Position gibt es eine Mandatszeile“ wird von keinem
+      Fremdschlüssel durchgesetzt — und das alte Verhalten schrieb still ein
+      Unterschriftsdatum in die Bankdatei, das niemand gegeben hat.
 - [x] Soll eine Position mit widerrufenem Mandat beim Verwerfen/Entfernen zusätzlich
       automatisch auf der Barzahlungsliste landen? → **Nein** (Betreiber, 2026-11-20: ein
       Klick mehr ist kein Problem). Bei Geld entscheidet der Betreiber selbst; ein
@@ -290,7 +420,12 @@ wieder gehen).
 
 ### Technical Decisions
 
-_To be added by /architecture_
+| Decision | Rationale | Date |
+|----------|-----------|------|
+| Die Sperre steht als reine Funktion in `src/lib/sepa/mandat-sperre.ts`, nicht in den Aufrufern | Zwei Aufrufer stellen dieselbe Frage (Datei erzeugen, Upload bestätigen). Eine Regel an zwei Stellen läuft auseinander, und zwar still | 2026-11-17 |
+| Eine Position ohne Mandatszeile sperrt wie ein Widerruf — aber mit eigenem Satz | Dieselbe Folge, andere Ursache. Wer „widerrufen“ liest, sucht beim Kunden nach einer Erklärung, die es nicht gibt, und findet nichts | 2026-12-11 |
+| Beide Ursachen in **einer** Antwort (`sperrgrund`) | Sonst drückt der Betreiber zweimal auf denselben Knopf, um die zweite Hälfte des Problems zu erfahren. Die Mengen überschneiden sich nicht: Wer widerrufen hat, hat eine Zeile | 2026-12-11 |
+| Der Rückfall `?? run.due_date` bleibt stehen, obwohl er unerreichbar ist | Als Gurt, damit dort auch dann ein Datum steht, wenn jemand die Sperre künftig umbaut. Der Kommentar sagt ausdrücklich, dass er kein Verhalten mehr ist, auf das sich etwas verlassen darf | 2026-12-11 |
 
 ---
 <!-- Sections below are added by subsequent skills -->
@@ -298,8 +433,96 @@ _To be added by /architecture_
 ## Tech Design (Solution Architect)
 _To be added by /architecture_
 
-## QA Test Results
-_To be added by /qa_
+## QA Test Results (2026-12-11)
+
+Geprüft wurde der Nachtrag vom 2026-12-11 — die Sperre für Positionen **ohne**
+hinterlegte Mandatszeile. Die 20 Kriterien vom 2026-11-20 sind unberührt; sie
+sind in diesem Lauf mitgelaufen und wieder grün.
+
+### Abnahmekriterien
+
+25 von 25 erfüllt (20 belegt am 2026-11-20, 5 neu am 2026-12-11). Kein
+Kriterium offen, keines zurückgestellt.
+
+### Unit- und Komponententests (Vitest)
+
+| Lauf | Ergebnis |
+|------|----------|
+| `src/lib/sepa/mandat-sperre.test.ts` | 19 von 19 — vorher 7. Die 12 neuen prüfen `ohneMandatszeileInhaber`, `ohneMandatszeileMeldung` und `sperrgrund` |
+| `src/lib/sepa` (13 Dateien) | 212 von 212 |
+| `src` (107 Dateien) | 1465 von 1465 |
+| `tests/PROJ-59-ticket-storno-db.test.ts` | 11 von 11 — die Suite, deren Läufe zwei der vier waisen Positionen halten |
+
+Die drei Fälle, auf die es ankommt, stehen einzeln in den Unit-Tests: nur ein
+Widerruf (Meldung **Wort für Wort** wie vorher), nur eine fehlende Zeile, und
+beides im selben Lauf (eine Antwort, beide Ursachen).
+
+### Browsertests (Playwright)
+
+`tests/PROJ-105-mandat-widerrufen.spec.ts` hat jetzt 15 Tests je Browser-Projekt
+(vorher 11). Die vier neuen gehen den Weg des Betriebs: Entwurf mit einer waisen
+und einer gültigen Position, Kennzeichnung ansehen, Datei anfordern (verweigert),
+Upload bestätigen (verweigert, Lauf bleibt Entwurf), Position entfernen, Datei
+anfordern (entsteht).
+
+| Lauf | Ergebnis |
+|------|----------|
+| 7 Lastschrift-Suiten auf Chromium (PROJ-105, 7, 47, 104, 103, 36, 59) | 69 von 69, 28,8 min |
+| dieselben 7 auf Mobile Safari | 66 von 69 — 3 rot, alle drei in PROJ-7, alle drei aus **einer** Ursache (siehe Befund unten) |
+| die drei roten Tests einzeln auf Mobile Safari | 3 von 3, 1,5 min |
+| PROJ-105 und PROJ-7 hintereinander auf Mobile Safari | 30 von 30, 11,3 min — die Suiten stören sich nicht |
+| PROJ-7 nach der Härtung, beide Projekte | 30 von 30, 8,0 min |
+| PROJ-10 und PROJ-44 auf Chromium | 26 von 26, 6,7 min — die beiden Suiten, die einen Bankupload bestätigen und in den sieben oben nicht dabei waren |
+
+`npm run build`, `npx tsc --noEmit` und `npm run lint` laufen durch.
+
+### Sicherheitsprüfung (Red Team)
+
+- Die Änderung kann nur **verweigern**. Es gibt keinen Pfad, auf dem sie eine
+  Datei erzeugt, die vorher nicht entstanden wäre — `sperrgrund` liefert
+  entweder einen Text (Abbruch) oder `null` (Verhalten wie bisher).
+- Keine neue Abfrage und keine neue Lesefläche: Beide Aufrufer lasen die
+  Mandate zu den Referenzen des Laufs schon vorher. Neu ist allein eine
+  Mengendifferenz auf Daten, die ohnehin im Speicher lagen.
+- Die Meldung nennt Kontoinhaber. Das tat die Widerrufs-Meldung auch schon, und
+  beide Stellen stehen hinter `requireAdmin`; die Entwurfsseite ist nicht
+  öffentlich.
+- Kein Umgehungsweg über „Trotzdem aufnehmen“: Das Eintragen prüft ein
+  gültiges Mandat, eine waise Referenz entsteht dort also nicht.
+- Keine neue Umgebungsvariable, kein Geheimnis, keine Migration.
+
+### Befund: drei rote Tests in PROJ-7 auf Mobile Safari — kein Produktfehler
+
+**Schwere:** Low, und zwar am Test, nicht am Produkt.
+
+Im Siebener-Lauf auf Mobile Safari fielen drei Tests von
+`tests/PROJ-7-sepa-lastschrift-mandate.spec.ts` um. Belegt, dass es nicht die
+Änderung war:
+
+1. Alle drei laufen einzeln auf Mobile Safari gegen denselben Code grün (3/3).
+2. PROJ-105 und PROJ-7 hintereinander auf Mobile Safari: 30/30 — die neuen
+   Tests hinterlassen PROJ-7 keinen Zustand.
+3. Auf Chromium war dieselbe Datei im selben Lauf grün.
+4. Die Testdatenbank stand danach auf dem Ausgangsstand: 4 Läufe,
+   `billing_cycles` leer, keine liegengebliebenen E2E7-Mandate.
+
+**Ursache, aus der Momentaufnahme gelesen:** Der erste der drei Tests klickt
+„Lauf erstellen“, und danach steht die Seite unverändert da — keine
+Fehlermeldung im Formular, kein Doppelt-Dialog, der Knopf ruhig und frei, und in
+der Datenbank kein Lauf. Der Klick hat keinen Handler gefunden. Die beiden Tests
+danach suchen den Lauf, den es deshalb nicht gibt.
+
+**Härtung (2026-12-11):** Der Knopf ist `disabled={loading || !dueDate}` — frei
+wird er genau dann, wenn React den Wert des Datumsfeldes im Zustand hat. Damit
+ist „frei“ der Beleg, dass die Hydration durch ist. Die drei Stellen warten
+jetzt darauf (`toBeEnabled`) statt auf 400 ms. Das ist Regel 5 aus
+`docs/troubleshooting-tests.md`, „Nur im Vollauf rot, einzeln grün“: auf Sicht
+warten, nicht auf Zeit.
+
+### Produktionsreife
+
+**READY.** Keine Critical- oder High-Befunde. Der einzige Befund liegt an einem
+Test einer fremden Suite und ist behoben.
 
 ## Deployment
 _To be added by /deploy_

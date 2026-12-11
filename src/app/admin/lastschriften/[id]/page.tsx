@@ -260,18 +260,29 @@ export default async function LastschriftDetailPage({
   // PROJ-105: Welche Positionen zeigen auf ein widerrufenes Mandat? Die Sperre
   // beim Herunterladen nennt die Namen — hier steht sie an der Zeile, damit
   // der Betreiber weiß, welche er entfernen muss.
+  //
+  // Seit dem 2026-12-11 zweite Ursache: eine Referenz, zu der es **gar keine**
+  // Zeile gibt. Die sperrt jetzt genauso, hat aber einen eigenen Satz — wer
+  // „widerrufen“ liest, sucht beim Kunden nach einer Erklärung, die es nicht
+  // gibt.
   const widerrufeneRef = new Set<string>();
+  const ohneMandatszeileRef = new Set<string>();
   if ((rawItems ?? []).length > 0) {
+    const referenzen = [...new Set((rawItems ?? []).map((i) => i.mandate_reference))];
     const { data: mandate, error: mandatFehler } = await supabase
       .from("sepa_mandates")
       .select("mandate_reference, revoked_at")
-      .in("mandate_reference", [...new Set((rawItems ?? []).map((i) => i.mandate_reference))]);
+      .in("mandate_reference", referenzen);
     if (mandatFehler) {
       console.error("PROJ-105: Mandatsstand nicht lesbar", mandatFehler);
       throw new Error("Der Stand der SEPA-Mandate konnte nicht geprüft werden");
     }
+    const bekannt = new Set((mandate ?? []).map((m) => m.mandate_reference));
     for (const m of mandate ?? []) {
       if (m.revoked_at !== null) widerrufeneRef.add(m.mandate_reference);
+    }
+    for (const referenz of referenzen) {
+      if (!bekannt.has(referenz)) ohneMandatszeileRef.add(referenz);
     }
   }
 
@@ -287,6 +298,7 @@ export default async function LastschriftDetailPage({
     amount: item.amount,
     bouncedAt: item.bounced_at,
     mandatWiderrufen: widerrufeneRef.has(item.mandate_reference),
+    mandatFehlt: ohneMandatszeileRef.has(item.mandate_reference),
     // PROJ-107: Dieselbe Regel wie beim Zusammenstellen — nur hier auf eine
     // Position angewandt, die schon drin ist. Nur im Entwurf: An einem
     // freigegebenen Lauf ist nichts mehr zu entfernen, und die Rechnungen sind
