@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   jsDayToWeekday,
   formatDateLocal,
+  tagDavor,
   upcomingOccurrences,
   pastOccurrences,
   occurrencesBetween,
@@ -284,5 +285,30 @@ describe("PROJ-72: occurrencesBetween", () => {
 
   it("gibt bei verdrehten Grenzen nichts zurück", () => {
     expect(occurrencesBetween(0, { von: "2026-10-31", bis: "2026-10-01", ...OHNE })).toEqual([]);
+  });
+});
+
+describe("tagDavor", () => {
+  it("geht einen Tag zurueck", () => {
+    expect(tagDavor("2027-01-11")).toBe("2027-01-10");
+  });
+
+  it("geht ueber den Monatsanfang zurueck", () => {
+    expect(tagDavor("2027-01-01")).toBe("2026-12-31");
+  });
+
+  it("geht ueber den Monatsanfang eines kurzen Monats zurueck", () => {
+    expect(tagDavor("2026-03-01")).toBe("2026-02-28");
+  });
+
+  it("kennt den Schalttag", () => {
+    expect(tagDavor("2028-03-01")).toBe("2028-02-29");
+  });
+
+  it("verschiebt sich nicht durch die Zeitzone", () => {
+    // Der Tag der Zeitumstellung in Wien: Die Nacht hat 23 Stunden. Rechnet man
+    // in Millisekunden, landet man hier auf dem falschen Tag.
+    expect(tagDavor("2027-03-29")).toBe("2027-03-28");
+    expect(tagDavor("2027-10-31")).toBe("2027-10-30");
   });
 });

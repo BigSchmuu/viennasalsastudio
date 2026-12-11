@@ -18,6 +18,23 @@ export function formatDateLocal(date: Date): string {
 }
 
 /**
+ * Der Kalendertag davor.
+ *
+ * Über eine **lokale** Date-Instanz und nicht über `new Date(tag)`: Ein nackter
+ * Tag wird dort als UTC gelesen, und in Wien käme dann schon der Vortag heraus —
+ * also zwei Tage zurück statt einem.
+ *
+ * Gebraucht für den Unterschied zwischen „letzter Tag, den das Abo abdeckt“ und
+ * „erster Tag, den es nicht mehr abdeckt“. Die Datenbank nennt den zweiten
+ * (`wirksam_zum`); ein Satz wie „läuft bis … und endet dann“ braucht den ersten.
+ */
+export function tagDavor(tag: string): string {
+  const d = new Date(`${tag}T00:00:00`);
+  d.setDate(d.getDate() - 1);
+  return formatDateLocal(d);
+}
+
+/**
  * Der Zeitraum, in dem ein Kurs überhaupt stattfindet (PROJ-51).
  *
  * Beide Seiten dürfen offen sein: `null` heißt „unbefristet" und verhält sich

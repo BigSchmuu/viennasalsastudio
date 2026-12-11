@@ -27,6 +27,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { KUENDIGUNGSGRUENDE, grundLabel } from "@/lib/subscriptions/kuendigungsgrund";
 import { vorgeschlageneDifferenz } from "@/lib/flatrate/upgrade-differenz";
+import { tagDavor } from "@/lib/scheduling/dates";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -513,12 +514,20 @@ export function MySubscriptionsSection({
             {/* PROJ-96: Dasselbe Datum wie in der Zeile am Abo. Ohne Datum
                 sagte dieser Text „zum Ende des aktuellen Zyklus" — und nach
                 Ablauf der Frist ist das genau der Zyklus, der **nicht** mehr
-                gemeint ist. Fehlt die Rechnung, bleibt es beim alten Satz. */}
+                gemeint ist. Fehlt die Rechnung, bleibt es beim alten Satz.
+
+                PROJ-107 (2026-12-11): Hier gehört der letzte Tag hin, den das
+                Abo noch abdeckt — der Satz sagt „läuft bis … und endet dann“.
+                `wirksamZum` ist aber der **erste** Tag, den es nicht mehr
+                abdeckt; eingesetzt stand das Ende einen Tag zu spät. Mit
+                eingetragenem Zyklus ist der letzte Tag der Zyklusschluss, auf
+                dem Rückfallweg der Tag vor dem Wirksamwerden. */}
             <AlertDialogDescription>
               {kuendigungsZiel?.kuendigungsfenster
                 ? t("cancelSubConfirmBodyDatum", {
                     date: formatDateInSprache(
-                      kuendigungsZiel.kuendigungsfenster.wirksamZum,
+                      kuendigungsZiel.kuendigungsfenster.zyklusschluss ??
+                        tagDavor(kuendigungsZiel.kuendigungsfenster.wirksamZum),
                       locale
                     ),
                   })
