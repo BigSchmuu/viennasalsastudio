@@ -2,7 +2,7 @@
 
 ## Status: Deployed
 **Created:** 2026-11-17
-**Last Updated:** 2026-12-11 (in Produktion, Stufe 2 vollständig)
+**Last Updated:** 2026-12-11 (in Produktion, Stufe 2 vollständig; Stufe 3 entschieden, noch nicht gebaut)
 
 ## Dependencies
 - Requires: PROJ-7 (SEPA-Lastschrift) — der Lauf, der künftig am Zyklus hängt
@@ -140,6 +140,19 @@ Abbuchung statt am Zyklus des Studios.
 - [x] Angenommen ein Abo wird mitten im Zyklus angelegt und der Betreiber wählt „laufender Zyklus", wenn der Lauf angelegt wird, dann steht der volle Beitrag darin — E2E über Dialog und Lauf
 - [x] Angenommen er wählt „nächster Zyklus", wenn der Lauf für den laufenden angelegt wird, dann ist das Abo nicht darin — E2E, mit dem Grund daneben
 
+### Stufe 3 — entschieden am 2026-12-11, noch nicht gebaut
+
+Zwei Punkte aus den offenen Fragen, beide vom Betreiber bejaht. Sie ändern nichts an der
+Abrechnung, sondern daran, dass der Betreiber rechtzeitig sieht, was er von Hand eintragen
+muss — und warum er es so einträgt.
+
+- [ ] Angenommen der letzte eingetragene Zyklus endet in weniger als vier Wochen, wenn der Betreiber das Dashboard öffnet, dann steht dort ein Hinweis, der das Enddatum nennt und zur Zyklen-Seite führt
+- [ ] Angenommen der letzte eingetragene Zyklus endet später als in vier Wochen, wenn der Betreiber das Dashboard öffnet, dann steht dort kein Hinweis — Gegenprobe, damit der Hinweis nicht dauerhaft mitläuft und dadurch unsichtbar wird
+- [ ] Angenommen es ist überhaupt kein Zyklus eingetragen, wenn der Betreiber das Dashboard öffnet, dann steht der Hinweis ebenfalls — das ist der schlimmere Fall, nicht der harmlosere
+- [ ] Angenommen für den Zeitraum eines Zyklus sind Schließungen eingetragen, wenn der Betreiber die Zyklen-Seite öffnet, dann sieht er sie an der betroffenen Zeile, mit Datum und Bezeichnung
+- [ ] Angenommen für einen Zyklus ist keine Schließung eingetragen, wenn der Betreiber die Zyklen-Seite öffnet, dann steht an der Zeile nichts dazu — kein leerer Platzhalter
+- [ ] Angenommen die Ferien stehen auf der Zyklen-Seite, wenn der Betreiber sie dort anklickt, dann ändert sich nichts — die Anzeige ist Lesehilfe, bearbeitet wird weiterhin in der Ferien-Verwaltung
+
 ## Edge Cases
 
 1. **Zwei Läufe im selben Zyklus** — der zweite nimmt nur, was fehlt. Das ist der
@@ -186,9 +199,13 @@ Abbuchung statt am Zyklus des Studios.
       nicht benannt war — wenn alle für denselben Zeitraum zahlen, verlässt niemand die
       Liste mehr von selbst; sie wird ein stehender Stammsatz, und das Austragen wird
       ein Handgriff des Betreibers.
-- [ ] Was wird aus `next_cycle_end`? Nach Stufe 2 hat es keine Aufrufer mehr. Vorschlag:
-      stehen lassen und den Kommentar auf „ohne Aufrufer" setzen, wie PROJ-96 es schon
-      einmal getan hat.
+- [x] Was wird aus `next_cycle_end`? → **Es bleibt, und zwar mit Aufrufer.** Die Frage ging
+      von einer falschen Annahme aus; nachgesehen am 2026-12-11: `studentenpreis.ts:196`
+      ruft es weiterhin auf, im **Rückfallweg** von PROJ-102 — dort, wo es für ein Abo
+      keinen gemeinsamen Zyklus gibt (`gemeinsamerTag === null`) und am Anker des einzelnen
+      Abos gerechnet werden muss. Dieser Weg ist erreichbar, solange nicht für jeden
+      Zeitraum ein Zyklus eingetragen ist. Also nichts zu tun — und kein Kommentar „ohne
+      Aufrufer", der falsch wäre.
 - [x] Die Frist fiel mit dem Zyklusende zusammen, weil alle Zyklen montags beginnen und
       sonntags enden — null Tage Vorlauf, genau das Problem, das PROJ-96 lösen sollte.
       Vorgeschlagen war eine Woche vorher. → **Entschieden: keine Frist. Eine Kündigung bis
@@ -208,12 +225,16 @@ Abbuchung statt am Zyklus des Studios.
 - [ ] Sollen vergangene Läufe rückwirkend einem Zyklus zugeordnet werden? Vorschlag: nein,
       erst ab dem 30.11.2026 — ein nachträglich erfundener Zyklus wäre eine Behauptung über
       einen Zeitraum, für den niemand so abgerechnet hat.
-- [ ] Soll die Zyklen-Seite auch die Ferien anzeigen, damit beim Verschieben eines Endes
-      sichtbar ist, welche Schließung dahintersteckt? Vorschlag: ja, als Lesehilfe ohne
-      Bearbeitung — aber erst in Stufe 2.
-- [ ] Bis wann sind Zyklen im Voraus einzutragen, und soll das System warnen, wenn der
-      letzte eingetragene Zyklus näher als vier Wochen rückt? Vorschlag: ja, als Hinweis im
-      Dashboard.
+- [x] Soll die Zyklen-Seite auch die Ferien anzeigen, damit beim Verschieben eines Endes
+      sichtbar ist, welche Schließung dahintersteckt? → **Entschieden am 2026-12-11: ja**,
+      als Lesehilfe ohne Bearbeitung. Kriterien unter „Stufe 3“.
+- [x] Bis wann sind Zyklen im Voraus einzutragen, und soll das System warnen, wenn der
+      letzte eingetragene Zyklus näher als vier Wochen rückt? → **Entschieden am 2026-12-11:
+      ja, Hinweis vier Wochen vorher.** Damit ist die erste Hälfte der Frage mitbeantwortet,
+      ohne sie eigens zu beantworten: Der Hinweis setzt den Maßstab — spätestens vier Wochen
+      vor dem Ende des letzten eingetragenen Zyklus steht der nächste. Offen bleibt nur, an
+      welcher Stelle der Hinweis erscheint; Vorschlag beim Bauen: an beiden — das Dashboard
+      sieht der Betreiber täglich, die Zyklen-Seite ist der Ort der Abhilfe.
 
 ## Decision Log
 
@@ -234,6 +255,8 @@ Abbuchung statt am Zyklus des Studios.
 | Vierter Zustand „nicht abgerechnet" für einen vergangenen Zyklus ohne Lauf | Beim Bauen fiel auf, dass dieser Fall als „künftig" beschriftet war. Es ist aber genau die Lage, die dieses Vorhaben ausgelöst hat: ein Zeitraum, für den niemand eingezogen hat | 2026-11-17 |
 | Datumsschreibweise der Auslassgründe angeglichen, zweistellig mit Jahr | In derselben Zeile stand „am 6.3.2034", in der Tabelle daneben „06.03.2034". Zwei Schreibweisen für dasselbe Datum sind bei Geld keine Kleinigkeit | 2026-11-17 |
 | Die Rechnung nennt den Leistungszeitraum | Heute steht in der Position nur der Aboname. Bei einem Mitgliedsbeitrag ist der Zeitraum die Angabe, auf die es ankommt | 2026-11-17 |
+| Hinweis, sobald der letzte eingetragene Zyklus näher als vier Wochen rückt | Zyklen werden von Hand eingetragen. Fehlt der nächste, fällt das erst auf, wenn ein Lauf ihn braucht — und dann greift der Vier-Wochen-Rückfallweg, mit Hinweis im Lauf, aber nach der Entscheidung. Vier Wochen Vorlauf sind die Länge eines Zyklus: genug Zeit, um die Schließungen nachzusehen, bevor das Datum gebraucht wird | 2026-12-11 |
+| Ferien auf der Zyklen-Seite, als Anzeige ohne Bearbeitung | Wer ein Zyklusende verschiebt, tut es wegen einer Schließung — die stand bisher auf einer anderen Seite. Bearbeiten bleibt in der Ferien-Verwaltung, damit es nicht zwei Orte für dieselbe Änderung gibt | 2026-12-11 |
 
 ### Technical Decisions
 
