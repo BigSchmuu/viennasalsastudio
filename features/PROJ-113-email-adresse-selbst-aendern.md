@@ -1,8 +1,8 @@
 # PROJ-113: Die E-Mail-Adresse selbst ändern
 
-## Status: In Review
+## Status: Deployed
 **Created:** 2026-12-16
-**Last Updated:** 2026-12-16 (gebaut und geprüft, noch nicht ausgeliefert)
+**Last Updated:** 2026-12-16 (ausgeliefert)
 
 ## Dependencies
 - Requires: PROJ-2 (Auth & Kundenprofil) — das Konto und die Profilseite
@@ -308,6 +308,49 @@ Nachlauf nach der Korrektur:
 | PROJ-16 + PROJ-43, beide Projekte | 54 von 54 (5,0 min) |
 | PROJ-14 AC13, beide Projekte | 2 von 2 (45 s) |
 | `npx tsc --noEmit`, `npm run lint` | sauber |
+
+## Deployment (2026-12-16)
+
+| | |
+|---|---|
+| Commit | `43b8206` |
+| Auslieferung | `viennasalsastudio-purhfk7ov`, Ready (Bauzeit 1 min laut `vercel ls`) |
+| Beleg, dass es ein echter Git-Deploy ist | der Alias `viennasalsastudio-git-main-vienna-salsa-studio.vercel.app` zeigt darauf |
+| Produktion | https://app.viennasalsastudio.at |
+| Markierung | `v1.113.0-PROJ-113` |
+
+Keine Migration nötig: das Vorhaben legt keine Spalte und keine Tabelle an. Die
+Adresse wohnt weiterhin allein in `auth.users`, und `email_change` war bereits ein
+gültiger `LinkTyp`.
+
+Nach der Auslieferung geprüft:
+
+| Pfad | Antwort |
+|---|---|
+| `/` | 200 |
+| `/profil` | 307 nach `/login?redirect=%2Fprofil` |
+| `/en/profil` | 307 nach `/en/login?redirect=%2Fen%2Fprofil` |
+| `/faq` | 200 |
+
+Mehr war von außen nicht zu sehen: der Abschnitt steht hinter der Anmeldung. Dass die
+Profilseite in beiden Sprachen weiterleitet statt mit 500 zu antworten, belegt nur,
+dass der neue Abschnitt die Seite nicht zerlegt hat — nicht, dass der Wechsel
+funktioniert.
+
+### Was der Betreiber noch prüfen muss
+
+Zwei Einstellungen entscheiden darüber, ob der Wechsel für echte Kunden
+funktioniert. Beide liegen im Supabase-Dashboard und waren von hier aus nicht
+einsehbar — der MCP-Zugang meldet seit Sitzungsbeginn `AUTH_HEADER_REJECTED`, und
+`supabase/config.toml` ist nur die Vorlage der CLI, nicht die Einstellung des
+gehosteten Projekts.
+
+1. **„Secure email change“ muss aktiv sein.** Ist sie aus, bestätigt nur das *neue*
+   Postfach — dann genügt ein fremder Zugriff auf die offene Sitzung, um die Adresse
+   zu übernehmen. Mit der Einstellung bestätigen beide Postfächer.
+2. **Eigenes SMTP auf Test- *und* Produktionsprojekt.** Ohne das verschickt Supabase
+   nur 2 Auth-Mails pro Stunde — geteilt mit Registrierung und Passwort-Vergessen.
+   Genau diese Grenze hat im Test geantwortet (`over_email_send_rate_limit`).
 
 ---
 <!-- Sections below are added by subsequent skills -->
