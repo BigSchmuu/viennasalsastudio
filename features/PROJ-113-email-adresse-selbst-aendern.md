@@ -351,6 +351,32 @@ gehosteten Projekts.
 2. **Eigenes SMTP auf Test- *und* Produktionsprojekt.** Ohne das verschickt Supabase
    nur 2 Auth-Mails pro Stunde — geteilt mit Registrierung und Passwort-Vergessen.
    Genau diese Grenze hat im Test geantwortet (`over_email_send_rate_limit`).
+3. **Die Mailvorlage „Change Email Address" muss angepasst werden.** Das ist beim
+   Bauen übersehen worden und am 2026-12-16 beim Nachsehen aufgefallen. PROJ-2 hält
+   fest, dass nur „Confirm signup" und „Reset Password" umgestellt wurden; die dritte
+   Vorlage steht also noch auf Supabases `{{ .ConfirmationURL }}`. Unsere Route
+   `src/app/auth/confirm/route.ts` löst selbst nichts ein, sondern erwartet
+   `token_hash` **und** `type` und reicht an `/bestaetigen` weiter, wo per Knopf
+   eingelöst wird — der Schutz gegen Mail-Scanner vom 2026-09-14. Fehlt `type`,
+   landet der Kunde auf `/login?error=confirm_failed`.
+
+   Einzutragen ist deshalb:
+
+   ```
+   {{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email_change&next=/profil
+   ```
+
+   `type=email_change` **fest eintragen**, nicht `{{ .Type }}` — PROJ-2 hat gemessen,
+   dass diese Variable leer bleibt.
+
+   **Nicht belegt:** Bei aktiver doppelter Bestätigung gehen zwei Mails raus, und die
+   Dokumentation des Send-Email-Hooks nennt dafür zwei Tokenpaare
+   (`token_hash` und `token_hash_new`, dem Namen nach über Kreuz). Ob ein einzelnes
+   `{{ .TokenHash }}` im Dashboard-Editor je Empfänger richtig aufgelöst wird, sagt
+   keine offizielle Quelle. Nach dem Eintragen also **einmal mit einem echten
+   Adresspaar durchgehen** und prüfen, dass beide Mails ankommen und beide Links
+   tragen. Solange das nicht geprüft ist, gilt der Erfolgsfall weiterhin als
+   unbelegt.
 
 ---
 <!-- Sections below are added by subsequent skills -->
