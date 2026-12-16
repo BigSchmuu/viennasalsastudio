@@ -193,7 +193,8 @@
 
 | PROJ-112 | Kurse anklickbar — von der Zahl zum Kurs | Deployed | [PROJ-112](../features/PROJ-112-kurse-anklickbar.md) | 2026-12-09 |
 
+| PROJ-113 | Die E-Mail-Adresse selbst ändern | Planned | [PROJ-113](../features/PROJ-113-email-adresse-selbst-aendern.md) | 2026-12-16 |
+
 <!-- Add features above this line -->
 
-
-## Next Available ID: PROJ-113
+## Next Available ID: PROJ-114
