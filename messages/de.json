@@ -382,7 +382,9 @@
       "preis": "Ein Upgrade auf die Flatrate ist derzeit nicht buchbar. Melde dich bei uns — wir richten es ein."
     },
     "priceChangeNotice": "Ab {date} kostet dieses Abo {neu} statt {alt} je Zyklus — der Studierendenpreis gilt bis einschließlich 27 Jahre. Kündigst du vor {date}, wird der neue Beitrag nie abgebucht.",
-    "introDiscountNotice": "Deine erste Abbuchung ist auf {erste} rabattiert — danach kostet dieses Abo {regulaer} je Zyklus. Ein Datum gibt es nicht: Umgestellt wird, sobald die erste Abbuchung abgerechnet ist."
+    "introDiscountNotice": "Deine erste Abbuchung ist auf {erste} rabattiert — danach kostet dieses Abo {regulaer} je Zyklus. Ein Datum gibt es nicht: Umgestellt wird, sobald die erste Abbuchung abgerechnet ist.",
+    "sectionEmail": "E-Mail-Adresse",
+    "sectionEmailHint": "Adresse für Anmeldung, Rechnungen und Benachrichtigungen"
   },
   "notifications": {
     "event": "Ereignis",
@@ -502,7 +504,18 @@
     "valBirthdateFuture": "Das Geburtsdatum darf nicht in der Zukunft liegen.",
     "valBirthdateImplausible": "Bitte prüfe das Geburtsdatum.",
     "birthdate": "Geburtsdatum",
-    "birthdateHint": "Wir brauchen es für ermäßigte Preise und Geburtstagsgrüße."
+    "birthdateHint": "Wir brauchen es für ermäßigte Preise und Geburtstagsgrüße.",
+    "currentEmail": "Aktuelle Adresse",
+    "newEmail": "Neue E-Mail-Adresse",
+    "saveEmail": "Adresse ändern",
+    "savingEmail": "Wird gesendet…",
+    "emailChangeRequested": "Wir haben je eine Bestätigung an deine bisherige und an deine neue Adresse geschickt. Erst wenn du beide bestätigt hast, gilt die neue. Bis dahin meldest du dich weiter mit der bisherigen an.",
+    "emailChangePending": "Angefordert auf {adresse}",
+    "emailChangePendingHint": "Bitte öffne den Link in beiden Postfächern. Die Anforderung verfällt nach etwa einer Stunde — danach kannst du sie einfach erneut stellen.",
+    "errEmailInUse": "Diese Adresse gehört bereits zu einem Konto.",
+    "errSameEmail": "Das ist bereits deine Adresse.",
+    "errEmailChangeFailed": "Die Adresse konnte nicht geändert werden. Bitte versuche es noch einmal.",
+    "emailChangePasswordHint": "Zur Sicherheit: Mit deinem Passwort bestätigst du, dass du es selbst bist. Ohne diese Frage könnte jemand an deinem offenen Browser deine Anmeldeadresse austauschen."
   },
   "legal": {
     "termsTitle": "Allgemeine Geschäftsbedingungen",

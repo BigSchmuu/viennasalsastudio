@@ -382,7 +382,9 @@
       "preis": "Upgrading to the flat rate is currently unavailable. Get in touch — we will set it up."
     },
     "priceChangeNotice": "From {date} this subscription costs {neu} instead of {alt} per cycle — the student rate applies up to and including age 27. Cancel before {date} and the new rate will never be collected.",
-    "introDiscountNotice": "Your first charge is reduced to {erste} — after that this subscription costs {regulaer} per cycle. There is no date: it switches as soon as the first charge has been invoiced."
+    "introDiscountNotice": "Your first charge is reduced to {erste} — after that this subscription costs {regulaer} per cycle. There is no date: it switches as soon as the first charge has been invoiced.",
+    "sectionEmail": "Email address",
+    "sectionEmailHint": "The address for signing in, invoices and notifications"
   },
   "notifications": {
     "event": "Event",
@@ -502,7 +504,18 @@
     "valBirthdateFuture": "Your date of birth cannot be in the future.",
     "valBirthdateImplausible": "Please check your date of birth.",
     "birthdate": "Date of birth",
-    "birthdateHint": "We need it for discounted rates and birthday greetings."
+    "birthdateHint": "We need it for discounted rates and birthday greetings.",
+    "currentEmail": "Current address",
+    "newEmail": "New email address",
+    "saveEmail": "Change address",
+    "savingEmail": "Sending…",
+    "emailChangeRequested": "We have sent a confirmation to your current address and to the new one. The new address applies only once you have confirmed both. Until then you keep signing in with the current one.",
+    "emailChangePending": "Requested for {adresse}",
+    "emailChangePendingHint": "Please open the link in both mailboxes. The request expires after about an hour — after that you can simply make it again.",
+    "errEmailInUse": "That address already belongs to an account.",
+    "errSameEmail": "That is already your address.",
+    "errEmailChangeFailed": "The address could not be changed. Please try again.",
+    "emailChangePasswordHint": "For your safety: your password confirms that it is really you. Without this question, someone at your open browser could swap the address you sign in with."
   },
   "legal": {
     "termsTitle": "Terms and Conditions",

@@ -26,6 +26,7 @@ import type { ProfileInput } from "@/lib/validations/auth";
 import { getTranslations } from "next-intl/server";
 import { getViewerContext } from "@/lib/auth/viewer";
 import { Anmeldesicherheit } from "@/components/profile/anmeldesicherheit";
+import { EmailAendern } from "@/components/profile/email-aendern";
 import { PasswortAendern } from "@/components/profile/passwort-aendern";
 import { GasttaenzerAbschnitt } from "@/components/profile/gasttaenzer-abschnitt";
 import { ladeGasttaenzerAnsicht } from "@/lib/gasttaenzer/laden";
@@ -598,6 +599,20 @@ export default async function ProfilePage() {
             hinweis={tg("hint")}
           >
             <GasttaenzerAbschnitt ansicht={gasttaenzer} />
+          </ProfilAbschnitt>
+          {/* PROJ-113: Vor dem Passwort, weil die Adresse der Anmeldename ist —
+              und weil an ihr Rechnungen und Benachrichtigungen hängen. Für jedes
+              Konto, aus demselben Grund wie das Passwortformular darunter. */}
+          <ProfilAbschnitt
+            wert="email"
+            titel={t("sectionEmail")}
+            hinweis={t("sectionEmailHint")}
+          >
+            <EmailAendern
+              adresse={user.email ?? ""}
+              // `new_email` steht nur da, solange eine Bestätigung aussteht.
+              angefordert={user.new_email ?? null}
+            />
           </ProfilAbschnitt>
           {/* PROJ-73: Für jedes Konto. Kunden kommen so ohne den Umweg über die
               Mail aus, Verwaltungskonten überhaupt erst zu einem neuen Passwort. */}

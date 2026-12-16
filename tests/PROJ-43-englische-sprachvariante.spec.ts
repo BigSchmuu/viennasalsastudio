@@ -305,7 +305,9 @@ test.describe("PROJ-43: Englische Sprachvariante", () => {
         page.getByText("My profile", { exact: true }).filter({ visible: true }).first()
       ).toBeVisible();
       await expect(page.getByText("Payment method")).toBeVisible();
-      await page.getByRole("button", { name: "Notifications" }).click();
+      // Vorne verankert: seit PROJ-113 nennt der Hinweis des E-Mail-Abschnitts
+      // ebenfalls „notifications“, und der Name trifft als Teilzeichenkette.
+      await page.getByRole("button", { name: /^Notifications/ }).click();
       await page.waitForTimeout(900);
       await expect(page.getByText("Booking status")).toBeVisible();
       await expect(page.getByText("Class start reminder")).toBeVisible();

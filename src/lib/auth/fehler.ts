@@ -30,6 +30,11 @@ export type AuthFehler =
   | "errSessionExpired"
   | "errPasswordChangeFailed"
   | "errReauthNeeded"
+  /** PROJ-113: beim Aendern der E-Mail-Adresse im angemeldeten Zustand. */
+  | "errEmailInUse"
+  | "errSameEmail"
+  | "errEmailChangeFailed"
+  | "valEmailInvalid"
   /** PROJ-92: Die Anfrage kam nicht zu Ende — siehe lib/auth/verbindung.ts. */
   | "errConnectionLost"
   /** Bleibt ein Code: Das Anmeldeformular zeigt dafür einen eigenen Block. */
@@ -80,6 +85,44 @@ export function passwortaenderungsfehler(code: string | undefined): AuthFehler {
   if (code === "same_password") return "errSamePassword";
   if (code === "reauthentication_needed") return "errReauthNeeded";
   return gemeinsameGrenzen(code) ?? "errPasswordChangeFailed";
+}
+
+/**
+ * E-Mail-Adresse aendern im angemeldeten Zustand (PROJ-113).
+ *
+ * Zwei Faelle bekommen einen eigenen Satz, weil sie sonst als "hat nicht
+ * geklappt" durchgingen und der Kunde es wieder und wieder versuchte:
+ *
+ * - Die Adresse gehoert schon zu einem Konto. Das ist eine Auskunft, keine
+ *   Stoerung -- und sie verraet nichts, was der Eingebende nicht selbst
+ *   eingetippt hat. (Beim Anmeldeformular waere dasselbe eine Auskunft
+ *   darueber, wer Kunde ist; dort bleibt es deshalb bewusst unscharf.)
+ * - Die Adresse ist schon seine eigene. Den Fall faengt die Aktion ab, bevor
+ *   eine Mail hinausgeht; der Schluessel steht trotzdem hier, damit beide Wege
+ *   denselben Satz zeigen.
+ *
+ * Eine abgelehnte Adresse gibt den Schluessel der Formularpruefung zurueck:
+ * Der Anmeldedienst prueft strenger als Zod, und "ungueltige E-Mail-Adresse"
+ * gehoert ans Feld, nicht in einen allgemeinen Fehler.
+ *
+ * NACHGEMESSEN AM 2026-12-16 gegen die Testdatenbank, weil geraten hier nichts
+ * taugt: Der Dienst antwortet `email_address_invalid` (Status 400) -- und zwar
+ * auch dann, wenn nicht die neue, sondern die **bisherige** Adresse ihm nicht
+ * genuegt; die Meldung nannte im Versuch die bisherige. In der Produktion kann
+ * das nicht vorkommen: Wer angemeldet ist, hat sich mit einer gueltigen Adresse
+ * registriert und sie bestaetigt. Erreichbar ist der Fall nur mit Konten, deren
+ * Adresse auf `.test` endet, also in den Pruefungen.
+ *
+ * `validation_failed` steht hier bewusst **nicht**: Der Dienst benutzt diesen
+ * Code als Sammelposten fuer allerlei abgelehnte Anfragen. Ihn als "ungueltige
+ * E-Mail-Adresse" ans Feld zu schreiben hiesse, den Kunden an einer Adresse
+ * suchen zu lassen, mit der nichts ist.
+ */
+export function emailaenderungsfehler(code: string | undefined): AuthFehler {
+  if (code === "email_exists" || code === "email_address_already_in_use") return "errEmailInUse";
+  if (code === "email_address_invalid") return "valEmailInvalid";
+  if (code === "reauthentication_needed") return "errReauthNeeded";
+  return gemeinsameGrenzen(code) ?? "errEmailChangeFailed";
 }
 
 export function zuruecksetzfehler(code: string | undefined): AuthFehler {

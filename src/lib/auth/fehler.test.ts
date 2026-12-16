@@ -5,6 +5,7 @@ import {
   bestaetigungsfehler,
   zuruecksetzfehler,
   passwortaenderungsfehler,
+  emailaenderungsfehler,
   fehlertext,
 } from "./fehler";
 import de from "../../../messages/de.json";
@@ -50,6 +51,33 @@ describe("Auth-Fehler", () => {
     expect(passwortaenderungsfehler("irgendwas")).toBe("errPasswordChangeFailed");
   });
 
+  it("benennt beim Adresswechsel die vergebene Adresse (PROJ-113)", () => {
+    // Der Fall, der sonst als "hat nicht geklappt" durchginge -- und der
+    // Kunde versuchte es wieder und wieder mit derselben Adresse.
+    expect(emailaenderungsfehler("email_exists")).toBe("errEmailInUse");
+    expect(emailaenderungsfehler("email_address_already_in_use")).toBe("errEmailInUse");
+  });
+
+  it("schickt eine abgelehnte Adresse an das Feld statt in den Fehlerkasten", () => {
+    // Am 2026-12-16 gegen die Testdatenbank nachgemessen: Der Dienst antwortet
+    // `email_address_invalid`. Dann gehoert "ungueltige E-Mail-Adresse" dorthin,
+    // wo sie eingetippt wurde.
+    expect(emailaenderungsfehler("email_address_invalid")).toBe("valEmailInvalid");
+  });
+
+  it("deutet den Sammelposten validation_failed nicht als Adressfehler", () => {
+    // Der Dienst benutzt den Code fuer allerlei. Als "ungueltige Adresse" ans
+    // Feld geschrieben, suchte der Kunde an einer Adresse, mit der nichts ist.
+    expect(emailaenderungsfehler("validation_failed")).toBe("errEmailChangeFailed");
+  });
+
+  it("kennt beim Adresswechsel dieselben Grenzen wie ueberall", () => {
+    expect(emailaenderungsfehler("over_email_send_rate_limit")).toBe("errEmailRateLimit");
+    expect(emailaenderungsfehler("over_request_rate_limit")).toBe("errRequestRateLimit");
+    expect(emailaenderungsfehler("reauthentication_needed")).toBe("errReauthNeeded");
+    expect(emailaenderungsfehler("irgendwas")).toBe("errEmailChangeFailed");
+  });
+
   it("hat für jeden Schlüssel einen deutschen und einen englischen Text", () => {
     const schluessel = [
       "errInvalidCredentials",
@@ -74,6 +102,18 @@ describe("Auth-Fehler", () => {
       "errReauthNeeded",
       "currentPassword",
       "passwordChanged",
+      // PROJ-113
+      "errEmailInUse",
+      "errSameEmail",
+      "errEmailChangeFailed",
+      "currentEmail",
+      "newEmail",
+      "saveEmail",
+      "savingEmail",
+      "emailChangeRequested",
+      "emailChangePending",
+      "emailChangePendingHint",
+      "emailChangePasswordHint",
     ];
     for (const [sprache, texte] of [["de", de.auth], ["en", en.auth]] as const) {
       const fehlend = schluessel.filter((k) => !(k in texte));

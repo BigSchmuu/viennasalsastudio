@@ -34,7 +34,10 @@ test.describe("PROJ-16: Automatische E-Mail-/Push-Benachrichtigungen", () => {
     // /profil's sections live behind a collapsed Accordion (Radix unmounts
     // closed content entirely) — must click the trigger, not just scroll to
     // it, before any switch/columnheader inside is in the DOM.
-    await page.getByRole("button", { name: "Benachrichtigungen" }).click();
+    // Der Name ist vorne verankert: seit PROJ-113 steht im Hinweis des
+    // E-Mail-Abschnitts ebenfalls das Wort „Benachrichtigungen“, und
+    // getByRole trifft den zugänglichen Namen als Teilzeichenkette.
+    await page.getByRole("button", { name: /^Benachrichtigungen/ }).click();
     await page.waitForTimeout(400);
 
     await expect(page.getByRole("columnheader", { name: "E-Mail" })).toBeVisible();
@@ -51,7 +54,7 @@ test.describe("PROJ-16: Automatische E-Mail-/Push-Benachrichtigungen", () => {
     // /profil's sections live behind a collapsed Accordion (Radix unmounts
     // closed content entirely) — must click the trigger, not just scroll to
     // it, before any switch/columnheader inside is in the DOM.
-    await page.getByRole("button", { name: "Benachrichtigungen" }).click();
+    await page.getByRole("button", { name: /^Benachrichtigungen/ }).click();
     await page.waitForTimeout(400);
 
     // Not every browser offers the Push API — Playwright's WebKit does not.
@@ -77,7 +80,7 @@ test.describe("PROJ-16: Automatische E-Mail-/Push-Benachrichtigungen", () => {
     // /profil's sections live behind a collapsed Accordion (Radix unmounts
     // closed content entirely) — must click the trigger, not just scroll to
     // it, before any switch/columnheader inside is in the DOM.
-    await page.getByRole("button", { name: "Benachrichtigungen" }).click();
+    await page.getByRole("button", { name: /^Benachrichtigungen/ }).click();
     await page.waitForTimeout(400);
 
     const emailSwitch = page.getByRole("switch", { name: "Warteliste rückt nach — E-Mail" });
@@ -98,7 +101,7 @@ test.describe("PROJ-16: Automatische E-Mail-/Push-Benachrichtigungen", () => {
     // /profil's sections live behind a collapsed Accordion (Radix unmounts
     // closed content entirely) — must click the trigger, not just scroll to
     // it, before any switch/columnheader inside is in the DOM.
-    await page.getByRole("button", { name: "Benachrichtigungen" }).click();
+    await page.getByRole("button", { name: /^Benachrichtigungen/ }).click();
     await page.waitForTimeout(400);
     await expect(page.getByRole("switch", { name: "Warteliste rückt nach — E-Mail" })).toHaveAttribute(
       "data-state",

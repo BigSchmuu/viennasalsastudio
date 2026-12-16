@@ -1,8 +1,8 @@
 # PROJ-113: Die E-Mail-Adresse selbst ändern
 
-## Status: Planned
+## Status: In Review
 **Created:** 2026-12-16
-**Last Updated:** 2026-12-16
+**Last Updated:** 2026-12-16 (gebaut und geprüft, noch nicht ausgeliefert)
 
 ## Dependencies
 - Requires: PROJ-2 (Auth & Kundenprofil) — das Konto und die Profilseite
@@ -161,6 +161,12 @@ die dringende.
       Projektordner ist die Vorlage der Supabase-CLI (ihr `site_url` zeigt auf
       `127.0.0.1`) und beweist die Produktionseinstellung nicht. Die ganze Sicherheit
       dieses Vorhabens hängt daran.
+- [ ] **Eigener Mailserver für das Testprojekt.** Am 2026-12-16 nachgemessen: Das
+      Testprojekt hat keinen, und ohne ihn erlaubt der Anmeldedienst zwei Auth-Mails
+      je Stunde. Eine Adressänderung kostet zwei. Solange das so ist, lässt sich der
+      erfolgreiche Weg nicht prüfen (siehe „Was nicht geprüft ist"). Für die
+      Produktion ist dieselbe Einstellung zu prüfen — dort wäre das Limit nicht nur
+      ein Testproblem, sondern machte die Funktion unbenutzbar.
 
 ## Decision Log
 
@@ -180,6 +186,128 @@ die dringende.
 | Decision | Rationale | Date |
 |----------|-----------|------|
 | _To be added by /architecture_ | | |
+
+## Umsetzung (2026-12-16)
+
+Gebaut wie vorgesehen, ohne Migration und ohne eine neue Spalte. Sieben Dateien:
+
+| Datei | Was darin steht |
+|---|---|
+| `src/lib/validations/auth.ts` | `changeEmailSchema` — neue Adresse und aktuelles Passwort. Dass die neue nicht die alte sein darf, steht bewusst **nicht** hier: Dafür müsste das Schema die aktuelle Adresse kennen, und die kennt nur der Server |
+| `src/lib/auth/adresse.ts` (+ Test) | `gleicheAdresse` — Vergleich klein geschrieben und ohne Leerzeichen am Rand. Ein Einzeiler mit eigener Datei, weil `a === b` die Schreibweise `Max@…` als Änderung durchgehen ließe: zwei Mails für nichts, und der Kunde wartet auf eine Umstellung, die keine ist |
+| `src/lib/auth/fehler.ts` (+ Test) | `emailaenderungsfehler` und vier neue Schlüssel. Siehe „Was dabei gemessen wurde" |
+| `src/lib/actions/email-aendern.ts` | Die Server-Aktion: prüfen, Adressen vergleichen, Passwort gegenprüfen, `updateUser({ email })` |
+| `src/components/profile/email-aendern.tsx` | Das Formular, Zwilling des Passwortformulars daneben |
+| `src/app/[locale]/(site)/profil/page.tsx` | Der Abschnitt, **vor** dem Passwort — die Adresse ist der Anmeldename |
+| `messages/de.json`, `messages/en.json` | 13 Texte je Sprache |
+
+**Die Reihenfolge in der Aktion ist nicht beliebig.** Der Adressvergleich steht vor der
+Passwortprüfung: Wer aus Versehen seine eigene Adresse einträgt, soll nicht erst eine
+Anmeldung und dann eine Mail auslösen.
+
+**Ein Unterschied zum Passwortwechsel, mit Absicht.** `passwortAendern` meldet am Ende
+die anderen Geräte ab und räumt damit zugleich die Sitzung weg, die das Gegenprüfen bei
+Supabase angelegt hat. Hier wäre das falsch: Die Adresse ist noch gar nicht geändert,
+sondern erst angefordert — jemanden dafür aus seinen anderen Geräten zu werfen, wäre
+eine Strafe für eine Absichtserklärung. Stattdessen wird genau die eine Prüf-Sitzung
+beendet (`scope: "local"` auf der Prüfverbindung, deren laufende Sitzung sie ist); die
+echten Geräte des Kunden bleiben unberührt. Scheitert das Aufräumen, wird es protokolliert
+und nicht gemeldet — die Änderung ist dann schon angefordert, und „fehlgeschlagen"
+verleitete zum zweiten Versuch.
+
+**Die angeforderte Adresse kommt aus `user.new_email`**, nicht aus dem Zustand im
+Browser. Sie steht damit auch nach dem Neuladen noch da, und es gibt keine zweite
+Antwort auf dieselbe Frage, die veralten könnte.
+
+### Was dabei gemessen wurde
+
+Die Fehlerzuordnung war zuerst geraten und darin falsch. Direkt gegen das Testprojekt
+nachgemessen (ein Wegwerfskript, kein Code im Projekt):
+
+| Angefragt | Antwort des Dienstes |
+|---|---|
+| neue Adresse auf `.test` | `email_address_invalid`, Status 400 — **und zwar wegen der bisherigen Adresse des Kontos**, die der Dienst in der Meldung nennt |
+| zustellbare Adresse | `over_email_send_rate_limit`, Status 429 |
+
+Zwei Folgen daraus:
+
+1. `validation_failed` wurde aus der Zuordnung **entfernt**. Der Dienst benutzt den
+   Code als Sammelposten; ihn als „ungültige E-Mail-Adresse" ans Feld zu schreiben
+   hieße, den Kunden an einer Adresse suchen zu lassen, mit der nichts ist.
+2. Welche der beiden Antworten kommt, hängt am Stundenkontingent — erst kam die eine,
+   beim nächsten Lauf die andere. Eine Prüfung, die sich auf eine festlegt, wäre mal
+   grün und mal rot gewesen.
+
+### Was nicht geprüft ist, und warum nicht
+
+Der erfolgreiche Weg — anfordern, zwei Mails, beide bestätigen, neue Adresse gilt — ist
+gegen das Testprojekt **nicht erreichbar**: Testkonten tragen mit Absicht die Endung
+`.test`, die der Dienst für eine vom Kunden angestoßene Änderung ablehnt, und mit einer
+zustellbaren Adresse greift sofort das Zwei-Mails-pro-Stunde-Limit eines Projekts ohne
+eigenen Mailserver.
+
+Geprüft ist deshalb alles, was die Anwendung selbst beiträgt, einschließlich der
+Zusicherung, dass in **keinem** abgelehnten Fall etwas halb Angefordertes am Konto
+zurückbleibt. Was dem Anmeldedienst gehört, prüft der Anmeldedienst. Die Lücke steht als
+offene Frage und schließt sich, sobald das Testprojekt einen Mailserver bekommt.
+
+## QA Test Results (2026-12-16)
+
+| Prüfung | Ergebnis |
+|---|---|
+| `npx vitest run src` | **1493/1493** in 110 Dateien (98 s) |
+| `npx vitest run src/lib/auth` | **63/63** in 8 Dateien |
+| `npx tsc --noEmit` | sauber |
+| `npm run lint` | sauber |
+| `npm run build` | erfolgreich |
+| `npx playwright test tests/PROJ-113-email-aendern.spec.ts` | **10/10** (1,4 min), beide Browserprojekte |
+
+### Die fünf E2E-Prüfungen
+
+1. Der Abschnitt nennt die Adresse, mit der man sich anmeldet — und zeigt keinen
+   Hinweis auf eine Anforderung, wenn keine offen ist.
+2. Die Anfrage geht wirklich an den Anmeldedienst, seine Antwort steht am Feld, nichts
+   steht als Erfolg da — und am Konto bleibt nichts halb Angefordertes zurück.
+3. Ein falsches Passwort fordert gar nichts an (belegt am Konto, nicht an der Meldung).
+4. Die eigene Adresse wird abgewiesen, in anderer Schreibweise eingetippt, ohne dass
+   eine Mail hinausgeht.
+5. Auf Englisch ist der Abschnitt englisch — und kein deutsches Wort steht darin.
+
+### Regression
+
+Weil der Abschnitt in die gemeinsame Profilseite eingehängt wurde, liefen die Suiten
+mit, die dort arbeiten: PROJ-73 (Passwort), PROJ-43 (englische Variante), PROJ-58
+(zweite Stufe), PROJ-16 (Benachrichtigungen), PROJ-2 (Auth und Profil) — 132 Prüfungen.
+
+**124 von 132 bestanden, 8 rot — alle acht am selben Grund** (13,0 min).
+
+Der zugängliche Name eines Akkordeon-Auslösers ist Titel **plus** Hinweis, und
+`getByRole` trifft ihn als Teilzeichenkette ohne Rücksicht auf Groß- und
+Kleinschreibung. Mein neuer Hinweis „Adresse für Anmeldung, Rechnungen und
+Benachrichtigungen“ enthält das Wort, auf das die älteren Tests gezielt haben — damit
+fand `{ name: "Benachrichtigungen" }` zwei Auslöser statt einem und Playwright brach
+mit einem Strict-Mode-Verstoß ab. Auf Englisch dasselbe: „The address for signing in,
+invoices and notifications“ gegen `{ name: "Notifications" }`.
+
+Behoben wurden die Selektoren, nicht der Hinweis: der Text stimmt — die Adresse wird
+für Benachrichtigungen benutzt — und ein Selektor, der am Wortanfang verankert ist
+(`/^Benachrichtigungen/`, `/^Notifications/`), bleibt auch dann richtig, wenn später
+noch etwas im Hinweis steht. Sieben Stellen in drei Dateien: vier in
+`tests/PROJ-16-automatische-email-push-benachrichtigungen.spec.ts`, zwei in
+`tests/PROJ-14-events-workshops-tickets-qr-checkin.spec.ts`, eine in
+`tests/PROJ-43-englische-sprachvariante.spec.ts`.
+
+Die beiden PROJ-14-Stellen waren im Regressionslauf gar nicht dabei — sie wären erst
+im vollen Durchgang aufgefallen. Gefunden hat sie ein `grep` über alle Spezifikationen
+nach demselben Selektor, nicht der Testlauf.
+
+Nachlauf nach der Korrektur:
+
+| Lauf | Ergebnis |
+|---|---|
+| PROJ-16 + PROJ-43, beide Projekte | 54 von 54 (5,0 min) |
+| PROJ-14 AC13, beide Projekte | 2 von 2 (45 s) |
+| `npx tsc --noEmit`, `npm run lint` | sauber |
 
 ---
 <!-- Sections below are added by subsequent skills -->

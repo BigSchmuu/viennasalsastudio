@@ -154,6 +154,23 @@ export const changePasswordSchema = z
 
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
 
+/**
+ * E-Mail-Adresse im angemeldeten Zustand aendern (PROJ-113).
+ *
+ * Das aktuelle Passwort hat auch hier keine Mindestanforderung -- es gilt die
+ * Regel von damals, als es gesetzt wurde (siehe changePasswordSchema).
+ *
+ * Dass die neue Adresse nicht die alte sein darf, steht **nicht** hier: Dafuer
+ * muesste das Schema die aktuelle Adresse kennen, und die kennt nur der Server.
+ * Geprueft wird es in der Aktion.
+ */
+export const changeEmailSchema = z.object({
+  email: z.string().min(1, "valEmailRequired").email("valEmailInvalid"),
+  currentPassword: z.string().min(1, "valPasswordRequired"),
+});
+
+export type ChangeEmailInput = z.infer<typeof changeEmailSchema>;
+
 const genderValues = ["weiblich", "maennlich", "divers", "keine_angabe"] as const;
 export const genderOptions: { value: (typeof genderValues)[number]; label: string }[] = [
   { value: "weiblich", label: "Weiblich" },

@@ -336,8 +336,11 @@ test.describe("PROJ-14: Events & Workshops (Tickets, QR-Check-in)", () => {
   test("AC13: Deaktivierte Event-Tickets-Benachrichtigung lässt Ticket im Profil sichtbar", async ({ page }) => {
     await login(page, CUSTOMER_MANDATE);
     // Seit PROJ-45 landet ein Kunde auf /mein-bereich; geprüft wird hier das Profil.
+    // Der Name ist vorne verankert: seit PROJ-113 steht im Hinweis des
+    // E-Mail-Abschnitts ebenfalls das Wort „Benachrichtigungen“, und
+    // getByRole trifft den zugänglichen Namen als Teilzeichenkette.
     await gehZu(page, "/profil");
-    await page.getByRole("button", { name: "Benachrichtigungen" }).click();
+    await page.getByRole("button", { name: /^Benachrichtigungen/ }).click();
     await page.waitForTimeout(400);
     await expect(page.getByText("Event-Tickets", { exact: true })).toBeVisible();
 
@@ -348,7 +351,7 @@ test.describe("PROJ-14: Events & Workshops (Tickets, QR-Check-in)", () => {
     await page.waitForTimeout(500);
 
     await page.reload();
-    await page.getByRole("button", { name: "Benachrichtigungen" }).click();
+    await page.getByRole("button", { name: /^Benachrichtigungen/ }).click();
     await page.waitForTimeout(400);
     await expect(page.getByRole("switch", { name: "Event-Tickets — E-Mail" })).toHaveAttribute("data-state", "unchecked");
 
