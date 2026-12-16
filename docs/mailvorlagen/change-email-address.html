@@ -1,0 +1,80 @@
+<div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 24px;">
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"
+         style="background-color: #ff3b30; background: linear-gradient(135deg, #ff3b30, #ffb000); border-radius: 12px 12px 0 0;">
+    <tr>
+      <td style="padding: 14px 8px 14px 16px;" valign="middle" align="left">
+        <img src="{{ .SiteURL }}/logo-mail-schriftzug.png" width="259" height="12"
+             alt="Vienna Salsa Studio"
+             style="display: block; width: 100%; max-width: 259px; height: auto; border: 0;
+                    color: #1a1a1a; font-weight: 700; font-size: 15px; font-family: Arial, sans-serif;" />
+      </td>
+      <td style="padding: 14px 16px 14px 0; width: 66px;" valign="middle" align="right">
+        <img src="{{ .SiteURL }}/logo-mail.png" width="66" height="36" alt=""
+             style="display: block; width: 66px; height: 36px; border: 0;" />
+      </td>
+    </tr>
+  </table>
+
+  <div style="border: 1px solid #eee; border-top: none; border-radius: 0 0 12px 12px; padding: 24px 20px; color: #0b1020;">
+
+    <h1 style="font-size: 18px; margin: 0 0 12px; color: #0b1020;">Neue E-Mail-Adresse bestätigen</h1>
+
+    <p style="margin: 0 0 16px; font-size: 15px; line-height: 1.55;">
+      Für dein Konto wurde eine neue E-Mail-Adresse angefordert.
+    </p>
+
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"
+           style="background-color: #f6f7fb; border-radius: 10px; margin: 0 0 16px;">
+      <tr>
+        <td style="padding: 12px 14px 4px; font-size: 12px; color: #6b7280;">Bisher · Current</td>
+      </tr>
+      <tr>
+        <td style="padding: 0 14px 10px; font-size: 15px; color: #0b1020;">{{ .Email }}</td>
+      </tr>
+      <tr>
+        <td style="padding: 0 14px 4px; font-size: 12px; color: #6b7280;">Neu · New</td>
+      </tr>
+      <tr>
+        <td style="padding: 0 14px 12px; font-size: 15px; font-weight: 700; color: #0b1020;">{{ .NewEmail }}</td>
+      </tr>
+    </table>
+
+    <p style="margin: 0 0 20px; font-size: 15px; line-height: 1.55;">
+      Zur Sicherheit bestätigen beide Postfächer den Wechsel — das bisherige und das neue.
+      Diese Nachricht kommt deshalb zweimal. Bitte bestätige in beiden; solange eine
+      Bestätigung fehlt, bleibt die bisherige Adresse in Kraft.
+    </p>
+
+    <div style="border-top: 1px solid #eee; margin: 0 0 20px;"></div>
+
+    <h2 style="font-size: 16px; margin: 0 0 12px; color: #0b1020;">Confirm your new email address</h2>
+
+    <p style="margin: 0 0 20px; font-size: 15px; line-height: 1.55;">
+      A new email address was requested for your account. For security, both the old and the
+      new mailbox confirm the change, so this message arrives twice. Please confirm in both —
+      until then, the current address stays in place.
+    </p>
+
+    <p style="margin: 0 0 16px;">
+      <a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email_change&next=/profil"
+         style="display: inline-block; background-color: #ff3b30; color: #ffffff; font-size: 15px;
+                font-weight: 700; text-decoration: none; padding: 13px 22px; border-radius: 10px;">
+        Wechsel bestätigen · Confirm change
+      </a>
+    </p>
+
+    <p style="margin: 0 0 16px; font-size: 12px; line-height: 1.5; color: #6b7280;">
+      Falls der Knopf nicht funktioniert, kopier diese Adresse in deinen Browser ·
+      If the button does not work, copy this address into your browser:<br />
+      <span style="word-break: break-all; color: #6b7280;">{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email_change&next=/profil</span>
+    </p>
+
+    <p style="margin: 0; font-size: 12px; line-height: 1.5; color: #6b7280;">
+      Der Link lässt sich nur einmal verwenden. Hast du den Wechsel nicht angefordert, ignorier
+      diese Nachricht einfach — dann ändert sich nichts. ·
+      The link can only be used once. If you did not request this change, simply ignore this
+      message and nothing will change.
+    </p>
+
+  </div>
+</div>

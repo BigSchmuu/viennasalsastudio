@@ -369,6 +369,18 @@ gehosteten Projekts.
    `type=email_change` **fest eintragen**, nicht `{{ .Type }}` — PROJ-2 hat gemessen,
    dass diese Variable leer bleibt.
 
+   Der fertige Vorlagentext liegt in `docs/mailvorlagen/change-email-address.html`
+   — Hausform der übrigen Mails (gleiche Kopfleiste aus
+   `src/lib/notifications/templates.ts`, `{{ .SiteURL }}` statt `SITE_URL`),
+   zweisprachig, und so geschrieben, dass der Text für **beide** Empfänger stimmt.
+   Er nennt die bisherige (`{{ .Email }}`) und die angeforderte Adresse
+   (`{{ .NewEmail }}`, nur in dieser Vorlage verfügbar) und enthält die Adresse auch
+   als Klartext, falls der Knopf nicht trägt. Das `&` vor `type` steht bewusst roh
+   und nicht als `&amp;`: genau so stehen die beiden Vorlagen, die seit PROJ-2 in
+   Produktion tragen.
+
+   **Stand 2026-12-16:** Punkt 1 und 2 hat der Betreiber bereits eingestellt.
+
    **Nicht belegt:** Bei aktiver doppelter Bestätigung gehen zwei Mails raus, und die
    Dokumentation des Send-Email-Hooks nennt dafür zwei Tokenpaare
    (`token_hash` und `token_hash_new`, dem Namen nach über Kreuz). Ob ein einzelnes
