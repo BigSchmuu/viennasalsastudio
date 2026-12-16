@@ -379,7 +379,26 @@ gehosteten Projekts.
    und nicht als `&amp;`: genau so stehen die beiden Vorlagen, die seit PROJ-2 in
    Produktion tragen.
 
-   **Stand 2026-12-16:** Punkt 1 und 2 hat der Betreiber bereits eingestellt.
+   **Stand 2026-12-16:** Alle drei Punkte hat der Betreiber eingestellt — doppelte
+   Bestätigung, eigenes SMTP und die Vorlage.
+
+   Danach geprüft, soweit das ohne echtes Postfach geht: die Adressform aus der
+   Vorlage wird von der App angenommen. Mit einem erfundenen Token
+
+   ```
+   /auth/confirm?token_hash=PROBE-KEIN-ECHTES-TOKEN&type=email_change&next=/profil
+   ```
+
+   antwortet die Produktion mit 307 auf
+   `/bestaetigen?token_hash=…&type=email_change&next=%2Fprofil`, die Seite liefert 200,
+   trägt die drei verborgenen Felder (`token_hash`, `type=email_change`, `next=/profil`)
+   und zeigt den Knopf „E-Mail-Adresse bestätigen“. Damit ist der Fehlerweg
+   ausgeschlossen, der hier zu befürchten war: ein fehlendes oder unbekanntes `type`
+   hätte auf `/login?error=confirm_failed` geendet.
+
+   **Weiterhin unbelegt** bleibt allein das Einlösen eines *echten* Tokens und dass
+   beide Mails ankommen — dafür braucht es ein echtes Adresspaar. Solange das aussteht,
+   gilt der Erfolgsfall als ungeprüft.
 
    **Nicht belegt:** Bei aktiver doppelter Bestätigung gehen zwei Mails raus, und die
    Dokumentation des Send-Email-Hooks nennt dafür zwei Tokenpaare
